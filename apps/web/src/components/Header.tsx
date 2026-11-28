@@ -8,6 +8,7 @@ import { AuthUser, WalletData } from "../types/api";
 import { useTheme } from "../contexts/ThemeContext";
 import { Button, IconButton, cx } from "./ui";
 import { WalletMenu } from "./WalletMenu";
+import { NotificationBell } from "./NotificationBell";
 
 interface HeaderProps {
   user: AuthUser | null;
@@ -85,6 +86,7 @@ export function Header({
           </nav>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            {user && <NotificationBell />}
             {user && <WalletMenu wallet={wallet} onNavigate={onNavigate} />}
 
             <button

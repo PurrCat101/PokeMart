@@ -19,6 +19,7 @@ import {
   AccountInfo,
   KycStatus,
   KycSubmission,
+  NotificationsPageResponse,
 } from "../types/api";
 
 /** Codes the user can act on themselves (fix input, add funds, sign in, verify). Everything else is a system fault. */
@@ -176,6 +177,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     );
   }
 
+  if (response.status === 204) return undefined as T; // no body (for example, mark as read)
   return response.json();
 }
 
@@ -282,6 +284,18 @@ export const api = {
   },
 
   /** Reads one purchase back. Used to confirm a purchase whose first answer was lost. */
+  async getNotifications(limit = 10, offset = 0): Promise<NotificationsPageResponse> {
+    return request<NotificationsPageResponse>(`/api/notifications?limit=${limit}&offset=${offset}`);
+  },
+
+  async markNotificationRead(notificationId: string): Promise<void> {
+    await request<void>(`/api/notifications/${encodeURIComponent(notificationId)}/read`, { method: "POST" });
+  },
+
+  async markAllNotificationsRead(): Promise<void> {
+    await request<void>("/api/notifications/read-all", { method: "POST" });
+  },
+
   async getPurchase(purchaseId: string): Promise<PurchaseItem> {
     return request<PurchaseItem>(`/api/purchases/${encodeURIComponent(purchaseId)}`);
   },

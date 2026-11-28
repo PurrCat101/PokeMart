@@ -151,6 +151,34 @@ export interface ShipmentItem {
   updatedAt: string;
 }
 
+export type NotificationType =
+  | "order.placed"
+  | "shipment.label_created"
+  | "shipment.delivered"
+  | "shipment.failed"
+  | "topup.completed"
+  | "topup.failed";
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  referenceId: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationsPageResponse {
+  totalCount: number;
+  unreadCount: number;
+  page: {
+    limit: number;
+    offset: number;
+  };
+  items: NotificationItem[];
+}
+
 export interface PurchasesPageResponse {
   totalCount: number;
   page: {
