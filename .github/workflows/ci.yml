@@ -1,8 +1,8 @@
 name: CI
 
-# Checks that need no database: typecheck, lint, and the WireMock contract tests.
-# The suites that need the full stack (api, pokeapi, e2e, ui, shipping, kyc) run with
-# `make up` and are not part of this workflow.
+# Fast checks that need no database: typecheck, lint, and the WireMock contract tests.
+# The `integration` job then starts the real stack (MySQL, Liquibase, API, BFF, KYC, payment and
+# shipping mocks, shipping worker, web) with Docker Compose and runs every suite that needs it.
 
 on:
   pull_request:
@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       - name: Typecheck services
         run: |
-          for app in bff pokemart-api payment-mock kyc-api shipping-mock web; do
+          for app in bff pokemart-api payment-mock kyc-api shipping-mock notification-service notification-provider-mock web; do
             echo "== apps/$app"
             npx tsc --noEmit -p apps/$app/tsconfig.json
           done
@@ -69,3 +69,95 @@ jobs:
           name: playwright-report
           path: tests/playwright-report
           retention-days: 7
+
+  integration:
+    # Real stack, real browser: api, pokeapi, e2e, kyc, items, ui, notifications and shipping. Needs the fast jobs to pass first,
+    # so a typecheck failure does not spend ten minutes building images.
+    needs: [typecheck-and-lint, wiremock-contract]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WEB_BASE_URL: http://localhost:4003 # Playwright must not start its own dev server; the step below serves the build
+      BFF_INTERNAL_URL: http://localhost:4001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and start the stack
+        # Core profile only (no Grafana/Loki/Prometheus). Liquibase applies the schema and seed before the API starts.
+        run: docker compose up -d --build
+      - name: Wait for the BFF to be ready
+        run: |
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:4001/ready >/dev/null && echo "BFF ready after ${i} tries" && exit 0
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail=100
+          echo "BFF did not become ready in time"
+          exit 1
+
+      - name: Build and serve the web app
+        run: |
+          npm run build:web
+          nohup npm run start:web > web.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:4003 >/dev/null && echo "web ready" && exit 0
+            sleep 2
+          done
+          cat web.log
+          exit 1
+
+      # Every suite step uses `!cancelled()`, so one failing suite does not hide the results of the others.
+      - name: API and end-to-end suites (public BFF, internal API, journeys)
+        if: ${{ !cancelled() }}
+        run: |
+          npm run test:api
+          npm run test:pokeapi
+          npm run test:e2e
+      - name: KYC and item suites (API and browser)
+        if: ${{ !cancelled() }}
+        run: |
+          npm run test:kyc
+          npm run test:items
+      - name: Web UI suite
+        if: ${{ !cancelled() }}
+        run: npm run test:ui
+      - name: Notification lab suite (outbox, RabbitMQ, inbox, provider mock)
+        if: ${{ !cancelled() }}
+        # The lab's tests stop and start the broker and the consumer through the container engine. CI runs Docker.
+        env:
+          CONTAINER_ENGINE: docker
+        run: npm run test:notifications
+      - name: Shipping suite
+        if: ${{ !cancelled() }}
+        # The compose shipping-worker sweeps the same table as the worker these tests create, which makes a few
+        # cases flaky. Stop it so the tests own the shipments they create.
+        run: |
+          docker compose stop shipping-worker
+          npm run test:shipping
+
+      - name: Collect container logs
+        if: ${{ failure() }}
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color > compose.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: integration-diagnostics
+          path: |
+            tests/playwright-report
+            tests/test-results
+            compose.log
+            web.log
+          retention-days: 7
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v

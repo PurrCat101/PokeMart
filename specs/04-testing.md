@@ -86,7 +86,7 @@ Minimum set for the behavior in `03-api-contract.md` 7.4:
 - Concurrent requests with the same ID → at most one committed purchase; a repeated request receives a duplicate error. Verify the database afterwards.
 - A timeout or dependency failure where no purchase committed → retry with the same ID may succeed. If the commit outcome is uncertain, look up the purchase ID before retrying.
 
-For `POST /api/checkouts` (`03-api-contract.md` 7.4.1; cases `INT-CHECKOUT-001`–`010` in `08-test-design.md`): same `checkoutId` and bag → replay; same id and different bag → `409 CHECKOUT_ID_CONFLICT`; identical concurrent requests → one commit and one replay; a rejected id stays reusable; a failing line leaves no `checkouts` or `purchases` row; check order is phase by phase over the whole bag.
+For `POST /api/checkouts` (`03-api-contract.md` 7.4.1; cases `INT-CHECKOUT-001`–`013`, `BFF-CHECKOUT-001`–`006`, `UI-BAG-001`–`002` and `RACE-006a`–`e` in `08-test-design.md`): same `checkoutId` and bag → replay; same id and different bag → `409 CHECKOUT_ID_CONFLICT`; identical concurrent requests → one commit and one replay; a rejected id stays reusable; a failing line leaves no `checkouts` or `purchases` row; check order is phase by phase over the whole bag.
 
 ## 8.2 Test-data strategy and repeatability
 
@@ -133,3 +133,16 @@ WireMock fixture, public BFF, direct internal PokéMart API, and end-to-end resu
 Shipping scenarios run against the real BFF and PokéMart API with the Express Shipping Mock as the external provider. They are not WireMock mocked-BFF tests. Assert public API behavior, MySQL shipment state, and provider request journal where appropriate. The required cases, including HTTP 500, 429, timeout, ambiguous timeout/idempotency, batch processing, max attempts, automatic recovery of `FAILED` shipments after an outage (single probe while the provider is down, permanent 4xx not revived), fair delivery-status reconciliation, worker restart, lease recovery, owner scoping, simulated delivery-status transitions, and order-history/detail UI status, are listed in [`10-shipping-integration.md`](10-shipping-integration.md) and [`09-frontend.md`](09-frontend.md).
 
 Do not assert that purchase creation fails when Shipping is unavailable: in the asynchronous design, the purchase should commit and shipment work should remain durable. Poll shipment status with a bounded timeout instead of fixed sleeps. Use a dedicated test database and reset mock state between tests.
+
+## 10. Notification lab suite
+
+Scenarios NOI-001 to NOI-010 live in `tests/testCases/notifications/` (`api.spec.ts` for the outbox, broker, inbox and provider; `ui.spec.ts` for the bell on the web app). They run against the real stack: MySQL outbox, RabbitMQ, the notification service and the provider mock. The provider mock is the only source of "how many times was it really sent". A test never counts sends from an API response.
+
+Each scenario must pass in `hardened` and must behave as listed in [`13-notifications.md`](13-notifications.md) section 14 in `naive`. Run them with `make test-notifications` (hardened) and `make test-notifications-naive` (naive, restored to hardened afterwards). Some scenarios stop and start containers through the container engine (`CONTAINER_ENGINE`, Podman by default, Docker in CI). Those scenarios never touch containers they do not name.
+
+Shared-state rules for this suite:
+
+- every test resets the provider and waits until the outbox and the earlier events have been handled before it starts counting (`waitUntilQuiet`: outbox empty, then a sentinel event handled end to end);
+- the consumer is serial, so a sentinel that has been handled means every earlier message has been handled;
+- scenarios that wait for the TTL (10 s in the lab) measure it from the event's `occurredAt`, not from the time the event was queued.
+

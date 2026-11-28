@@ -19,6 +19,10 @@ Every other document refers to this table. Change a port here first. Inside Comp
 | MySQL | 3306 in container | `MYSQL_HOST_PORT`, default **4306** | PokéMart API, test setup | Container keeps 3306; test env files use `MYSQL_PORT=4306`. |
 | WireMock | 8080 | `WIREMOCK_HOST_PORT` | Mocked-BFF tests | |
 | API reference (Scalar) | 8081 (container 8080) | `API_REFERENCE_HOST_PORT` | Browser | Renders `specs/openapi.yaml`. Replaces Scalar. |
+| Notification service | 4006 | `NOTIFICATION_SERVICE_HOST_PORT` | Playwright `notifications`, Prometheus | Outbox relay and inbox consumer ([`13-notifications.md`](13-notifications.md)). Serves `/health`, `/ready`, `/metrics`. |
+| Notification provider mock | 4007 | `NOTIFICATION_PROVIDER_HOST_PORT` | Notification service, Playwright `notifications` | Counts what was really sent. `/__test/*` routes are for tests only. |
+| RabbitMQ (AMQP) | 5672 | `RABBITMQ_HOST_PORT` | Notification service, outbox tests | Broker, exchange `pokemart.events`. |
+| RabbitMQ management | 15672 | `RABBITMQ_MANAGEMENT_HOST_PORT` | Browser (guest/guest, local lab only) | Queues `notifications.inbox` and `notifications.dlq`. |
 | Shipping worker metrics | 4010 | — | Prometheus | Inside Compose only (no host port). Serves `GET /metrics` and nothing else. |
 | Grafana | 4300 (container 3000) | `GRAFANA_HOST_PORT` | Browser, Playwright `observability` | Optional profile `observability`. Bound to `127.0.0.1` only. Loki and Prometheus have no host port; reach them through Grafana. |
 
@@ -56,7 +60,7 @@ Start it with `make observe` (a Compose profile named `observability`, off by de
 | Piece | Role |
 |---|---|
 | Grafana | One provisioned dashboard, *PokéMart overview*, plus Explore. Anonymous admin access is enabled, which is why the port is bound to `127.0.0.1` only. |
-| Prometheus | Scrapes `GET /metrics` from the BFF (4001), PokéMart API (4000) and shipping worker (4010) every 15 s. |
+| Prometheus | Scrapes `GET /metrics` from the BFF (4001), PokéMart API (4000), shipping worker (4010) and notification service (4006) every 15 s. |
 | Loki | Receives logs pushed directly by the BFF, PokéMart API, shipping worker, shipping mock, KYC API and payment mock (`LOKI_URL=http://loki:3100`). Each service keeps writing stdout as before and also sends each line to Loki in batches. Labels: `service` and `level` (from `severity`). No Docker socket is involved, so it works the same under Podman. |
 
 **Metrics.** BFF and API record `http_request_duration_seconds` (method, route, status). `route` is the Express route pattern, for example `/api/pokemon/:id`, never the raw URL, and unmatched paths collapse into `unmatched`, so the number of time series stays bounded. The BFF also records `upstream_request_duration_seconds` and `upstream_request_failures_total` for its calls to the API. The worker has no API, so it reads the database at scrape time and reports `shipments_by_processing_status`, `shipments_by_delivery_status`, `top_ups_by_status`, a heartbeat, and `shipping_worker_metrics_db_up` (0 means the counts are stale because MySQL is unreachable). `/metrics` is an operational endpoint, not part of the OpenAPI contract, and is not logged.

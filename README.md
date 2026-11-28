@@ -15,12 +15,36 @@
 | Payment Mock | `http://localhost:4004` | Stripe-style PaymentIntent สำหรับ wallet top-up |
 | Shipping Mock | `http://localhost:4002` | จำลอง shipping provider ภายนอก |
 | Shipping Worker | container | อ่านคิว `shipments` (ทั้ง Pokémon และ item) ยิง provider และ sync delivery status |
+| Notification Service | `http://localhost:4006` | Outbox relay (MySQL → RabbitMQ) และ inbox consumer (RabbitMQ → inbox, provider) โหมด `hardened` เป็นค่าเริ่มต้น ([`specs/13-notifications.md`](specs/13-notifications.md)) |
+| Notification Provider Mock | `http://localhost:4007` | ปลายทางการส่งข้อความจำลอง นับทุก send จริง มี `/__test/*` สำหรับเทสเท่านั้น |
+| RabbitMQ | `localhost:5672` (จัดการ `http://localhost:15672`, guest/guest) | Broker, exchange `pokemart.events`, คิว `notifications.inbox` และ `notifications.dlq` |
 | WireMock | `http://localhost:8080` | จำลอง public API สำหรับ contract tests |
 | Scalar | `http://localhost:8081` | เปิดดู OpenAPI ของทุก service |
 | Grafana (ทางเลือก) | `http://localhost:4300` | `make observe`: metric, log และค้น request ID ข้าม BFF → API |
 | MySQL | `localhost:4306` | catalog, wallet, inventory, purchases, shipments |
 
 ทั้ง Pokémon และ item ที่ซื้อจะถูกจัดส่ง: ทุกคำสั่งซื้อมี shipment และแสดงสถานะ/tracking number ในหน้า Orders
+
+### การแจ้งเตือน (notification lab)
+
+เหตุการณ์ในร้าน (สั่งซื้อ, shipment เปลี่ยนสถานะ, เติมเงิน) ถูกเขียนลง `outbox_events` ในทรานแซกชันเดียวกับการเปลี่ยนข้อมูล แล้วส่งต่อไป RabbitMQ และไปถึง inbox ของผู้ใช้ (กระดิ่งบนหน้าเว็บ) และ provider จำลอง lab นี้ทำให้ปัญหา notification storm เกิดซ้ำได้ในเทส และแสดงวิธีแก้ที่ใช้ในระบบจริง รายละเอียดอยู่ใน [`specs/13-notifications.md`](specs/13-notifications.md)
+
+```mermaid
+flowchart LR
+  Web[Web: กระดิ่งและ inbox] --> BFF[BFF]
+  BFF --> API[PokéMart API]
+  API -- "transaction เดียวกัน" --> OB[(outbox_events)]
+  SW[Shipping worker] -- "transaction เดียวกัน" --> OB
+  OB --> Relay[Relay ใน notification-service]
+  Relay -- "publisher confirm" --> EX{{pokemart.events topic}}
+  EX --> Q[[notifications.inbox]]
+  Q --> Cons[Consumer ใน notification-service]
+  Cons -- "inbox + processed_events" --> DB[(notifications)]
+  Cons -- "Idempotency-Key = eventId" --> PROV[Notification provider mock]
+  Q -. poison .-> DLQ[[notifications.dlq]]
+```
+
+เปิดดูข้อความในกระดิ่งที่ `http://localhost:4003` หลังซื้อของ และดูจำนวนที่ provider รับจริงที่ `http://localhost:4007/__test/stats`
 
 ## เริ่มต้นใช้งาน
 
@@ -87,10 +111,11 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:pokeapi` | Internal API แยกตาม endpoint | stack |
 | `npm run test:purchase-retry` | UI: retry ด้วย `checkoutId` เดิมและ replay (stub ที่ `/api/checkouts`) | stack |
 | `npm run test:e2e` | User journeys ผ่าน BFF ถึง MySQL | stack |
-| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle | stack |
+| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle, shipment ต่อ line ของ checkout (ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ตัวจริงกวาดตารางเดียวกับ worker ในเทสและทำให้บางเคสแกว่ง) | stack |
 | `npm run test:kyc` | KYC levels, สถานะตรวจสอบ และฟอร์มยืนยันตัวตน (API + UI) | stack |
 | `npm run test:items` | ประวัติคำสั่งซื้อ item, shipment ของ item และหน้า Orders (API + UI) | stack |
-| `npm run test:ui` | Web UI: login, purchase flow, shipping resilience | stack |
+| `npm run test:ui` | Web UI: login, purchase flow, ซื้อตะกร้าหลายรายการแบบ atomic, shipping resilience | stack |
+| `npm run test:notifications` | Notification lab: outbox → RabbitMQ → inbox → provider, ความล้มเหลว (ambiguous timeout, consumer ตาย, broker ล่ม, poison, TTL, coalescing) และกระดิ่งบนเว็บ (ต้องมี stack; web ใช้ `WEB_BASE_URL` หรือ dev server) |
 | `npm run test:observability` | `/metrics`, ค้น request ID ใน Loki, log ไม่มี token หลุด (ส่วน log ต้อง `make observe` ถ้าไม่เปิดจะถูกข้าม) | stack |
 | `npm test` | ทุก project | stack |
 
@@ -121,6 +146,8 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make db-migrate` / `make db-status` | รัน / ดู Liquibase changeset ที่ค้างอยู่ |
 | `make fresh` | **ลบข้อมูล local ทั้งหมด** แล้วเริ่มใหม่ |
 | `make db-reset` | **ลบฐานข้อมูล** แล้วสร้างใหม่ด้วย Liquibase |
+| `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
+| `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
 | `make help` | แสดงทุก target |
 
 GitHub Actions (`.github/workflows/ci.yml`) รันให้อัตโนมัติทุก PR เฉพาะส่วนที่ไม่ต้องใช้ฐานข้อมูล: typecheck ทุก service และ tests, lint ของ web และ `test:mocked` (WireMock) ส่วน `api`, `pokeapi`, `e2e`, `ui`, `shipping`, `kyc` ต้องใช้ stack จึงยังรันด้วยมือ (`make up` แล้วตามด้วยคำสั่งด้านบน)
