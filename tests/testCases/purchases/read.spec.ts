@@ -46,6 +46,8 @@ test('PUR-API-READ-003 GET /api/purchases returns stable paginated public DTOs',
       quantity: expect.any(Number),
       pricing: { unitPrice: expect.any(Number), totalPrice: expect.any(Number) },
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      // checkoutId is present only for purchases made through POST /checkouts
+      ...(item.checkoutId === undefined ? {} : { checkoutId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) }),
     });
   }
   expect(body).not.toHaveProperty('count');

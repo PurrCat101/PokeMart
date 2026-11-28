@@ -264,6 +264,7 @@ Response: 403 Forbidden
 | JWT signature validation | Implicit only | Should add explicit test |
 | Expired token rejection | Implicit only | TOKEN-002 test added |
 | Concurrent purchases | No tests | RACE-001 to RACE-005 added |
+| Concurrent checkouts (whole bag) | No tests | RACE-006a to RACE-006e added |
 | Stock underflow | No tests | RACE-003 test added |
 | Wallet double-spend | No tests | RACE-002 test added |
 

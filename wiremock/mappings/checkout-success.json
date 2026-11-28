@@ -1,0 +1,39 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/checkouts",
+    "bodyPatterns": [
+      { "equalToJson": "{\"checkoutId\":\"00000000-0000-4000-8000-0000000000c2\",\"lines\":[{\"pokemonId\":1,\"quantity\":1},{\"itemId\":17,\"quantity\":2}]}", "ignoreArrayOrder": true }
+    ]
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-Id": "wiremock-request"
+    },
+    "jsonBody": {
+      "checkoutId": "00000000-0000-4000-8000-0000000000c2",
+      "purchases": [
+        {
+          "purchaseId": "00000000-0000-4000-8000-0000000000a1",
+          "kind": "POKEMON",
+          "pokemon": { "id": 1, "name": "bulbasaur" },
+          "quantity": 1,
+          "pricing": { "unitPrice": 300, "totalPrice": 300 },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "checkoutId": "00000000-0000-4000-8000-0000000000c2"
+        },
+        {
+          "purchaseId": "00000000-0000-4000-8000-0000000000a2",
+          "kind": "ITEM",
+          "item": { "id": 17, "name": "potion" },
+          "quantity": 2,
+          "pricing": { "unitPrice": 100, "totalPrice": 200 },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "checkoutId": "00000000-0000-4000-8000-0000000000c2"
+        }
+      ]
+    }
+  }
+}

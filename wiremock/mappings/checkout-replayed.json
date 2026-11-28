@@ -1,0 +1,30 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/checkouts",
+    "headers": { "X-WireMock-Scenario": { "equalTo": "checkout-replayed" } }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Request-Id": "wiremock-request",
+      "Idempotent-Replayed": "true"
+    },
+    "jsonBody": {
+      "checkoutId": "00000000-0000-4000-8000-0000000000c2",
+      "purchases": [
+        {
+          "purchaseId": "00000000-0000-4000-8000-0000000000a1",
+          "kind": "POKEMON",
+          "pokemon": { "id": 1, "name": "bulbasaur" },
+          "quantity": 1,
+          "pricing": { "unitPrice": 300, "totalPrice": 300 },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "checkoutId": "00000000-0000-4000-8000-0000000000c2"
+        }
+      ]
+    }
+  }
+}

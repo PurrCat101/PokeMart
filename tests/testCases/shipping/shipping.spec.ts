@@ -2,6 +2,7 @@ import { RowDataPacket } from 'mysql2';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
 import { snapshotPurchaseState, restorePurchaseState, PurchaseStateSnapshot } from '../../support/utils/purchaseState';
+import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/checkoutBag';
 import { ShippingWorker } from '../../../apps/pokemart-api/src/shipping-worker';
 
 test.describe('Shipping Integration and Resilience Suite', () => {
@@ -145,6 +146,73 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       if (snapshot) await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
       await database.query('DELETE FROM shipments WHERE purchase_id=?', [purchaseId]);
       await database.query('DELETE FROM purchases WHERE id=?', [purchaseId]);
+    }
+  });
+
+  // Scenario 18: a bag bought through POST /checkouts gets one shipment per line, each shipped on its own.
+  test('18. Checkout of two lines creates two shipments that both advance to LABEL_CREATED with their own tracking number', async ({
+    bffRequest,
+    testEnvironment,
+  }) => {
+    const bag = await openBag(testEnvironment);
+    try {
+      const response = await bffRequest.post('/api/checkouts', { data: body(bag, newCheckoutId(bag)) });
+      expect(response.status()).toBe(201);
+      const purchaseIds: string[] = (await response.json()).purchases.map((purchase: { purchaseId: string }) => purchase.purchaseId);
+      expect(purchaseIds).toHaveLength(2);
+
+      for (const purchaseId of purchaseIds) {
+        const initial = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
+        expect(initial).toMatchObject({ purchaseId, orderStatus: 'ORDER_PLACED', processingStatus: 'PENDING', deliveryStatus: 'WAITING_FOR_SHIPMENT', trackingNumber: null, attemptCount: 0 });
+      }
+
+      await worker.processDueShipments();
+
+      const tracking: string[] = [];
+      for (const purchaseId of purchaseIds) {
+        const shipment = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
+        expect(shipment.processingStatus).toBe('LABEL_CREATED');
+        expect(shipment.deliveryStatus).toBe('LABEL_CREATED');
+        expect(typeof shipment.trackingNumber).toBe('string');
+        tracking.push(shipment.trackingNumber);
+      }
+      expect(new Set(tracking).size).toBe(2); // one provider shipment per line, not one shared label
+    } finally {
+      await closeBag(bag);
+    }
+  });
+
+  // Scenario 19: the bag was committed atomically, but its shipments are independent; an outage retries each line.
+  test('19. Provider outage after a checkout: both lines wait for retry, then recover without a new checkout', async ({
+    bffRequest,
+    testEnvironment,
+    shippingMock,
+  }) => {
+    const bag = await openBag(testEnvironment);
+    try {
+      await shippingMock.setMode('unavailable');
+      const response = await bffRequest.post('/api/checkouts', { data: body(bag, newCheckoutId(bag)) });
+      expect(response.status()).toBe(201); // the order is committed even though shipping is down
+      const purchaseIds: string[] = (await response.json()).purchases.map((purchase: { purchaseId: string }) => purchase.purchaseId);
+
+      await worker.processDueShipments();
+      for (const purchaseId of purchaseIds) {
+        const shipment = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
+        expect(shipment.processingStatus).toBe('RETRY_WAIT');
+        expect(shipment.attemptCount).toBe(1);
+      }
+
+      await shippingMock.setMode('success');
+      await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id IN (?)', [purchaseIds]);
+      await worker.processDueShipments();
+
+      for (const purchaseId of purchaseIds) {
+        const shipment = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
+        expect(shipment.processingStatus).toBe('LABEL_CREATED');
+        expect(shipment.attemptCount).toBe(2);
+      }
+    } finally {
+      await closeBag(bag);
     }
   });
 

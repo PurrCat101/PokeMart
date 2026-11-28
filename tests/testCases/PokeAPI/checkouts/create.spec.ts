@@ -5,6 +5,7 @@ import { MySQLConnection } from '../../../support/models/MySQL/MySQLConnection';
 import { expectPublicError } from '../../../support/utils/expectPublicError';
 import { kycCatalog, resetKycScenarioData, setKycRecord } from '../../../support/utils/kycTestData';
 import { kycUsers } from '../../../support/data/kycUsers';
+import { body, closeBag, newCheckoutId, openBag, state } from '../../../support/utils/checkoutBag';
 import { PurchaseStateSnapshot, restorePurchaseState, snapshotPurchaseState } from '../../../support/utils/purchaseState';
 import { internalHeaders } from '../support';
 
@@ -12,71 +13,8 @@ import { internalHeaders } from '../support';
 // The client-generated checkoutId is the idempotency key and the order id:
 //   same id + same bag -> the stored 201 is replayed (Idempotent-Replayed: true); same id + another bag -> 409 CHECKOUT_ID_CONFLICT.
 // Most cases need two active, in-stock Pokémon listings the test user can afford; they use the configured REAL_POKEMON_ID
-// and the next ID, and restore both listings, the wallet, the inventory and the checkout rows afterwards.
-
-type Bag = {
-  database: MySQLConnection;
-  userId: string;
-  ids: [number, number];
-  prices: [number, number];
-  snapshots: [PurchaseStateSnapshot, PurchaseStateSnapshot];
-  checkoutIds: string[]; // every id a test used, so cleanup can remove its rows
-};
-
-async function openBag(testEnvironment: { userId: string; pokemonId: number }): Promise<Bag> {
-  const database = new MySQLConnection();
-  const ids: [number, number] = [testEnvironment.pokemonId, testEnvironment.pokemonId + 1];
-  const [rows] = await database.query<RowDataPacket[]>('SELECT pokemon_source_id AS id, price, stock, active FROM listings WHERE pokemon_source_id IN (?, ?) ORDER BY pokemon_source_id', ids);
-  expect(rows).toHaveLength(2);
-  rows.forEach((row) => { expect(Number(row.active)).toBe(1); expect(Number(row.stock)).toBeGreaterThanOrEqual(2); });
-  const snapshots: [PurchaseStateSnapshot, PurchaseStateSnapshot] = [
-    await snapshotPurchaseState(database, testEnvironment.userId, ids[0]),
-    await snapshotPurchaseState(database, testEnvironment.userId, ids[1]),
-  ];
-  return { database, userId: testEnvironment.userId, ids, prices: [Number(rows[0].price), Number(rows[1].price)], snapshots, checkoutIds: [] };
-}
-
-function newCheckoutId(bag: Bag): string {
-  const id = crypto.randomUUID();
-  bag.checkoutIds.push(id);
-  return id;
-}
-
-async function closeBag(bag: Bag): Promise<void> {
-  try {
-    if (bag.checkoutIds.length) {
-      await bag.database.query('DELETE FROM purchases WHERE checkout_id IN (?)', [bag.checkoutIds]); // shipments follow (ON DELETE CASCADE)
-      await bag.database.query('DELETE FROM checkouts WHERE id IN (?)', [bag.checkoutIds]);
-    }
-    await restorePurchaseState(bag.database, bag.userId, bag.ids[0], bag.snapshots[0]);
-    await restorePurchaseState(bag.database, bag.userId, bag.ids[1], bag.snapshots[1]);
-    await bag.database.query('UPDATE user_wallet SET balance=? WHERE user_id=?', [bag.snapshots[0].walletBalance, bag.userId]);
-  } finally {
-    await bag.database.close();
-  }
-}
-
-function body(bag: Bag, checkoutId: string, quantities: [number, number] = [1, 1]) {
-  return { checkoutId, lines: bag.ids.map((pokemonId, i) => ({ pokemonId, quantity: quantities[i] })) };
-}
-
-async function state(bag: Bag) {
-  const [wallet] = await bag.database.query<RowDataPacket[]>('SELECT balance FROM user_wallet WHERE user_id=?', [bag.userId]);
-  const [stock] = await bag.database.query<RowDataPacket[]>('SELECT pokemon_source_id AS id, stock FROM listings WHERE pokemon_source_id IN (?, ?) ORDER BY pokemon_source_id', bag.ids);
-  const [inventory] = await bag.database.query<RowDataPacket[]>('SELECT pokemon_source_id AS id, quantity FROM user_inventory WHERE user_id=? AND pokemon_source_id IN (?, ?) ORDER BY pokemon_source_id', [bag.userId, ...bag.ids]);
-  const ids = bag.checkoutIds.length ? bag.checkoutIds : [''];
-  const [purchases] = await bag.database.query<RowDataPacket[]>('SELECT id FROM purchases WHERE checkout_id IN (?)', [ids]);
-  const [shipments] = await bag.database.query<RowDataPacket[]>('SELECT s.purchase_id FROM shipments s JOIN purchases p ON p.id=s.purchase_id WHERE p.checkout_id IN (?)', [ids]);
-  const [checkouts] = await bag.database.query<RowDataPacket[]>('SELECT id FROM checkouts WHERE id IN (?)', [ids]);
-  return {
-    balance: Number(wallet[0].balance),
-    stock: stock.map((row) => Number(row.stock)),
-    inventory: inventory.map((row) => [Number(row.id), Number(row.quantity)]),
-    purchases: purchases.length,
-    shipments: shipments.length,
-    checkouts: checkouts.length,
-  };
-}
+// and the next ID, and restore both listings, the wallet, the inventory and the checkout rows afterwards
+// (helpers in support/utils/checkoutBag.ts).
 
 test('INT-CHECKOUT-001 a two-line bag commits every line together under one checkoutId', async ({ request, testEnvironment }) => {
   const bag = await openBag(testEnvironment);
@@ -286,6 +224,99 @@ test('INT-CHECKOUT-010 checks run by phase over the whole bag: a KYC failure on 
     try {
       if (pokemonStock !== undefined) await database.query('UPDATE listings SET stock=? WHERE pokemon_source_id=?', [pokemonStock, kycCatalog.pokemonId]);
       await resetKycScenarioData(database, scenario);
+    } finally {
+      await database.close();
+    }
+  }
+});
+
+test('INT-CHECKOUT-011 a bag that mixes a Pokémon and an item commits both lines together', async ({ request }) => {
+  // Account lab-kyc-basic-master is level 1 / ACTIVE: it may buy a Pokémon and the ordinary item (level 1).
+  const scenario = 'basic-master';
+  const userId = kycUsers[scenario].userId;
+  const database = new MySQLConnection();
+  const checkoutId = crypto.randomUUID();
+  let pokemonStock: number | undefined;
+  try {
+    await setKycRecord(request, scenario);
+    await resetKycScenarioData(database, scenario);
+    const [listing] = await database.query<RowDataPacket[]>('SELECT stock, price FROM listings WHERE pokemon_source_id=?', [kycCatalog.pokemonId]);
+    pokemonStock = Number(listing[0].stock);
+    const pokemonPrice = Number(listing[0].price);
+    await database.query('UPDATE listings SET stock=GREATEST(stock, 5) WHERE pokemon_source_id=?', [kycCatalog.pokemonId]);
+    const itemStockBefore = kycCatalog.itemStock;
+
+    const response = await request.post('/pokemart/v1/checkouts', {
+      data: { checkoutId, lines: [{ pokemonId: kycCatalog.pokemonId, quantity: 1 }, { itemId: kycCatalog.itemId, quantity: 2 }] },
+      headers: internalHeaders(userId, 'tc-checkout-011'),
+    });
+    expect(response.status()).toBe(201);
+    const result = await response.json();
+    expect(result.checkoutId).toBe(checkoutId);
+    expect(result.purchases.map((p: { kind: string }) => p.kind)).toEqual(['POKEMON', 'ITEM']);
+    expect(result.purchases.every((p: { checkoutId?: string }) => p.checkoutId === checkoutId)).toBe(true);
+
+    const [wallet] = await database.query<RowDataPacket[]>('SELECT balance FROM user_wallet WHERE user_id=?', [userId]);
+    expect(Number(wallet[0].balance)).toBe(kycCatalog.walletBalance - pokemonPrice - 2 * kycCatalog.itemPrice);
+    const [itemListing] = await database.query<RowDataPacket[]>('SELECT stock FROM listings WHERE item_source_id=?', [kycCatalog.itemId]);
+    expect(Number(itemListing[0].stock)).toBe(itemStockBefore - 2);
+    const [inventory] = await database.query<RowDataPacket[]>('SELECT pokemon_source_id, item_source_id, quantity FROM user_inventory WHERE user_id=? ORDER BY pokemon_source_id', [userId]);
+    expect(inventory).toHaveLength(2); // one Pokémon row and one item row
+    const [shipments] = await database.query<RowDataPacket[]>('SELECT s.purchase_id FROM shipments s JOIN purchases p ON p.id=s.purchase_id WHERE p.checkout_id=?', [checkoutId]);
+    expect(shipments).toHaveLength(2);
+  } finally {
+    try {
+      await database.query('DELETE FROM purchases WHERE checkout_id=?', [checkoutId]);
+      await database.query('DELETE FROM checkouts WHERE id=?', [checkoutId]);
+      if (pokemonStock !== undefined) await database.query('UPDATE listings SET stock=? WHERE pokemon_source_id=?', [pokemonStock, kycCatalog.pokemonId]);
+      await resetKycScenarioData(database, scenario);
+    } finally {
+      await database.close();
+    }
+  }
+});
+
+test('INT-CHECKOUT-012 a bag of 21 lines is rejected before anything is written (the limit is 20)', async ({ request, testEnvironment }) => {
+  const bag = await openBag(testEnvironment);
+  try {
+    const before = await state(bag);
+    const lines = Array.from({ length: 21 }, (_, i) => ({ pokemonId: testEnvironment.pokemonId + i, quantity: 1 }));
+    const response = await request.post('/pokemart/v1/checkouts', { data: { checkoutId: crypto.randomUUID(), lines }, headers: internalHeaders(bag.userId, 'tc-checkout-012') });
+    await expectPublicError(response, { status: 400, code: 'VALIDATION_ERROR', message: 'Request validation failed', requestId: 'tc-checkout-012', details: [{ field: 'lines', message: 'must be an array of 1 to 20 lines' }] });
+    expect(await state(bag)).toEqual(before);
+  } finally {
+    await closeBag(bag);
+  }
+});
+
+test('INT-CHECKOUT-013 a bag of exactly 20 lines commits every line', async ({ request, testEnvironment }) => {
+  const database = new MySQLConnection();
+  const checkoutId = crypto.randomUUID();
+  const userId = testEnvironment.userId;
+  const snapshots = new Map<number, PurchaseStateSnapshot>();
+  try {
+    const [rows] = await database.query<RowDataPacket[]>('SELECT pokemon_source_id AS id FROM listings WHERE pokemon_source_id IS NOT NULL AND active=1 AND stock>=1 AND required_kyc_level<=1 ORDER BY pokemon_source_id LIMIT 20');
+    expect(rows, 'the seed needs 20 active, in-stock Pokémon (level 1 or lower) listings').toHaveLength(20);
+    const ids = rows.map((row) => Number(row.id));
+    for (const id of ids) snapshots.set(id, await snapshotPurchaseState(database, userId, id));
+    await database.query('UPDATE user_wallet SET balance=? WHERE user_id=?', [10_000_000, userId]);
+    const [priced] = await database.query<RowDataPacket[]>('SELECT SUM(price) AS total FROM listings WHERE pokemon_source_id IN (?)', [ids]);
+
+    const response = await request.post('/pokemart/v1/checkouts', {
+      data: { checkoutId, lines: ids.map((pokemonId) => ({ pokemonId, quantity: 1 })) },
+      headers: internalHeaders(userId, 'tc-checkout-013'),
+    });
+    expect(response.status()).toBe(201);
+    expect((await response.json()).purchases).toHaveLength(20);
+    const [wallet] = await database.query<RowDataPacket[]>('SELECT balance FROM user_wallet WHERE user_id=?', [userId]);
+    expect(Number(wallet[0].balance)).toBe(10_000_000 - Number(priced[0].total));
+    const [committed] = await database.query<RowDataPacket[]>('SELECT id FROM purchases WHERE checkout_id=?', [checkoutId]);
+    expect(committed).toHaveLength(20);
+  } finally {
+    try {
+      await database.query('DELETE FROM purchases WHERE checkout_id=?', [checkoutId]);
+      await database.query('DELETE FROM checkouts WHERE id=?', [checkoutId]);
+      for (const [id, snapshot] of snapshots) await restorePurchaseState(database, userId, id, snapshot);
     } finally {
       await database.close();
     }

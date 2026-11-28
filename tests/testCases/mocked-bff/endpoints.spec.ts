@@ -112,6 +112,48 @@ test('WireMock models every public success endpoint with the exact configured bo
   });
 });
 
+test('WireMock models a committed bag and a replayed bag on POST /api/checkouts', async ({ bffRequest }) => {
+  const checkoutId = '00000000-0000-4000-8000-0000000000c2';
+  const committed = await bffRequest.post('/api/checkouts', {
+    data: { checkoutId, lines: [{ pokemonId: 1, quantity: 1 }, { itemId: 17, quantity: 2 }] },
+  });
+  expect(committed.status()).toBe(201);
+  expect(committed.headers()['content-type']).toContain('application/json');
+  expect(committed.headers()['x-request-id']).toBe('wiremock-request');
+  expect(committed.headers()['idempotent-replayed']).toBeUndefined();
+  expect(await committed.json()).toEqual({
+    checkoutId,
+    purchases: [
+      {
+        purchaseId: '00000000-0000-4000-8000-0000000000a1',
+        kind: 'POKEMON',
+        pokemon: { id: 1, name: 'bulbasaur' },
+        quantity: 1,
+        pricing: { unitPrice: 300, totalPrice: 300 },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        checkoutId,
+      },
+      {
+        purchaseId: '00000000-0000-4000-8000-0000000000a2',
+        kind: 'ITEM',
+        item: { id: 17, name: 'potion' },
+        quantity: 2,
+        pricing: { unitPrice: 100, totalPrice: 200 },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        checkoutId,
+      },
+    ],
+  });
+
+  const replayed = await bffRequest.post('/api/checkouts', {
+    data: { checkoutId, lines: [{ pokemonId: 1, quantity: 1 }] },
+    headers: { 'X-WireMock-Scenario': 'checkout-replayed' },
+  });
+  expect(replayed.status()).toBe(201);
+  expect(replayed.headers()['idempotent-replayed']).toBe('true');
+  expect((await replayed.json()).checkoutId).toBe(checkoutId);
+});
+
 test('WireMock models empty catalog pages and inventory', async ({ bffRequest }) => {
   const catalogResponse = await bffRequest.get('/api/pokemon?limit=2&offset=999');
   expect(catalogResponse.status()).toBe(200);
@@ -148,6 +190,7 @@ test('WireMock models dependency outages on every public business endpoint', asy
     { method: 'GET', path: '/api/purchases' },
     { method: 'GET', path: '/api/purchases/00000000-0000-4000-8000-000000000001' },
     { method: 'POST', path: '/api/purchases', body: { purchaseId: '00000000-0000-4000-8000-000000000001', pokemonId: 1, quantity: 1 } },
+    { method: 'POST', path: '/api/checkouts', body: { checkoutId: '00000000-0000-4000-8000-0000000000c2', lines: [{ pokemonId: 1, quantity: 1 }] } },
   ];
   for (const scenario of cases) {
     const options = {

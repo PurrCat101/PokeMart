@@ -20,6 +20,8 @@ test('INT-PURCHASE-LIST-001 GET purchase history returns paginated internal reco
       unitPrice: expect.any(Number),
       totalPrice: expect.any(Number),
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      // checkoutId is present only for purchases made through POST /checkouts
+      ...(purchase.checkoutId === undefined ? {} : { checkoutId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) }),
     });
     expect(purchase.totalPrice).toBe(purchase.unitPrice * purchase.quantity);
   }
