@@ -53,6 +53,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_for_local_development}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-local-only-insecure-pokemart-jwt-secret-change-before-deploy}
       PAYMENT_BASE_URL: http://payment-mock:4004
+      LAB_FAULT_INJECTION: ${LAB_FAULT_INJECTION:-enabled}
       KYC_BASE_URL: http://kyc-api:4005
       KYC_API_KEY: ${KYC_API_KEY:-local-only-kyc-key}
       KYC_REQUEST_TIMEOUT_MS: 2000

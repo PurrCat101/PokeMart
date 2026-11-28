@@ -58,7 +58,7 @@ test('NOI-010 a purchase raises the unread count; reading clears it and keeps th
     await page.getByTestId('notification-bell').click();
     const panel = page.getByTestId('notification-panel');
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('notification-item').filter({ hasText: 'คำสั่งซื้อสำเร็จ' }).first()).toHaveAttribute('data-unread', 'true');
+    await expect(panel.getByTestId('notification-item').filter({ hasText: 'Order placed' }).first()).toHaveAttribute('data-unread', 'true');
 
     const countBeforeRead = await unreadCount(page);
     await panel.getByTestId('notification-mark-read').first().click();
@@ -68,7 +68,7 @@ test('NOI-010 a purchase raises the unread count; reading clears it and keeps th
     await expect(page.getByTestId('notification-unread-count')).toHaveCount(0);
     const items = panel.getByTestId('notification-item');
     await expect(items.first()).toBeVisible();
-    await expect(panel.getByTestId('notification-item').filter({ hasText: 'คำสั่งซื้อสำเร็จ' }).first()).toHaveAttribute('data-unread', 'false');
+    await expect(panel.getByTestId('notification-item').filter({ hasText: 'Order placed' }).first()).toHaveAttribute('data-unread', 'false');
   } finally {
     await closeBag(bag);
     await database.close();

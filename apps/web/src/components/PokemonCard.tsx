@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import Image from "next/image";
+import { SpriteImage } from "./SpriteImage";
 import { CatalogItem } from "../types/api";
 import { TypeBadge, typeColor } from "./TypeBadge";
 import { PokeballIcon, CheckIcon, CartIcon } from "./icons";
@@ -55,19 +55,11 @@ export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, d
         {inCartQuantity > 0 && (
           <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-fg shadow-card">
             <CartIcon className="h-3 w-3" />
-            <span className="font-mono tabular-nums">{inCartQuantity}</span> in bag
+            <span className="font-mono tabular-nums">{inCartQuantity}</span> in cart
           </span>
         )}
         {pokemon.spriteUrl ? (
-          <Image
-            src={pokemon.spriteUrl}
-            alt=""
-            width={112}
-            height={112}
-            loading={eager ? "eager" : "lazy"}
-            unoptimized
-            className="sprite h-28 w-28 object-contain transition-transform duration-200 group-hover:scale-105"
-          />
+          <SpriteImage src={pokemon.spriteUrl} size={112} eager={eager} className="h-full w-full" />
         ) : (
           <PokeballIcon className="h-12 w-12 text-fg-subtle" />
         )}
@@ -128,17 +120,17 @@ export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, d
               {isOutOfStock ? (
                 "Out of Stock"
               ) : bagIsFull ? (
-                "Max in bag"
+                "Max in cart"
               ) : justAdded ? (
                 <>
                   <CheckIcon className="h-4 w-4" />
-                  Added to bag
+                  Added to cart
                 </>
               ) : (
                 <>
                   <CartIcon className="h-4 w-4" />
                   <span>
-                    Add to bag{quantity > 1 ? ` (${quantity})` : ""} ·{" "}
+                    Add to cart{quantity > 1 ? ` (${quantity})` : ""} ·{" "}
                     <span className="font-mono tabular-nums">{money(listing.price * quantity)}</span>
                   </span>
                 </>

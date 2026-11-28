@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import mysql, { Pool, RowDataPacket } from 'mysql2/promise';
 import { config, EventType } from './config.js';
-import { Envelope, present } from './envelope.js';
+import { Envelope, groupKeyOf, present } from './envelope.js';
 
 export type AttemptOutcome = 'ACCEPTED' | 'TIMEOUT' | 'REJECTED' | 'RATE_LIMITED' | 'UNAVAILABLE' | 'EXPIRED' | 'COALESCED' | 'POISON';
 
@@ -29,8 +29,8 @@ export async function markProcessed(eventId: string): Promise<void> {
 export async function writeInbox(envelope: Envelope, id: string, deduplicate: boolean): Promise<void> {
   const { title, body } = present(envelope);
   await pool.query(
-    `${deduplicate ? 'INSERT IGNORE' : 'INSERT'} INTO notifications (id, user_id, event_id, type, reference_id, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, envelope.userId, envelope.eventId, envelope.type, envelope.referenceId, title, body, envelope.occurredAt],
+    `${deduplicate ? 'INSERT IGNORE' : 'INSERT'} INTO notifications (id, user_id, event_id, type, reference_id, group_key, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, envelope.userId, envelope.eventId, envelope.type, envelope.referenceId, groupKeyOf(envelope), title, body, envelope.occurredAt],
   );
 }
 

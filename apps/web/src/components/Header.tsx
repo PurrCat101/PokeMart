@@ -3,16 +3,19 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PokeballIcon, LedgerIcon, CartIcon, SunIcon, MoonIcon, UserIcon } from "./icons";
-import { AuthUser, WalletData } from "../types/api";
+import { PokeballIcon, LedgerIcon, CartIcon, SunIcon, MoonIcon } from "./icons";
+import { AuthUser, KycStatus, WalletData } from "../types/api";
 import { useTheme } from "../contexts/ThemeContext";
 import { Button, IconButton, cx } from "./ui";
 import { WalletMenu } from "./WalletMenu";
+import { ProfileMenu } from "./ProfileMenu";
 import { NotificationBell } from "./NotificationBell";
 
 interface HeaderProps {
   user: AuthUser | null;
   wallet: WalletData | null;
+  kyc: KycStatus | null;
+  onStartVerification: () => void;
   cartCount: number;
   /** Called when a nav link is followed, e.g. to leave the verification screen. */
   onNavigate: () => void;
@@ -22,13 +25,15 @@ interface HeaderProps {
 }
 
 const TABS: Array<{ id: "catalog" | "orders"; href: string; label: string; Icon: typeof PokeballIcon }> = [
-  { id: "catalog", href: "/", label: "Catalog", Icon: PokeballIcon },
-  { id: "orders", href: "/orders", label: "Orders", Icon: LedgerIcon },
+  { id: "catalog", href: "/", label: "Shop", Icon: PokeballIcon },
+  { id: "orders", href: "/orders", label: "My Purchases", Icon: LedgerIcon },
 ];
 
 export function Header({
   user,
   wallet,
+  kyc,
+  onStartVerification,
   cartCount,
   onNavigate,
   onOpenCart,
@@ -51,12 +56,18 @@ export function Header({
 
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
           {/* Brand */}
-          <div className="flex shrink-0 items-center gap-2.5">
+          <Link
+            href="/"
+            onClick={onNavigate}
+            data-testid="brand-home"
+            aria-label="PokéMart home"
+            className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-brand-fg">
               <PokeballIcon className="h-5 w-5" />
             </div>
             <span className="text-lg font-bold tracking-tight">PokéMart</span>
-          </div>
+          </Link>
 
           {/* Primary navigation (desktop) */}
           <nav aria-label="Primary" className="ml-4 hidden h-full items-stretch gap-1 md:flex">
@@ -93,11 +104,11 @@ export function Header({
               type="button"
               onClick={onOpenCart}
               data-testid="open-cart"
-              aria-label={cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Open bag, empty"}
+              aria-label={cartCount > 0 ? `Open cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Open cart, empty"}
               className="relative inline-flex h-11 w-11 items-center justify-center rounded-md border border-line bg-surface text-fg transition-colors hover:bg-surface-2 sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
             >
               <CartIcon className="h-5 w-5 sm:h-4 sm:w-4" />
-              <span className="hidden text-sm font-medium sm:inline">Bag</span>
+              <span className="hidden text-sm font-medium sm:inline">Cart</span>
               {cartCount > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 font-mono text-xs font-bold tabular-nums text-brand-fg sm:static sm:h-auto sm:min-w-0 sm:px-1.5">
                   {cartCount}
@@ -115,22 +126,13 @@ export function Header({
             </IconButton>
 
             {user ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/profile"
-                  onClick={onNavigate}
-                  data-testid="nav-profile"
-                  aria-label="Profile"
-                  aria-current={pathname.startsWith("/profile") ? "page" : undefined}
-                  className="inline-flex h-11 items-center gap-2 rounded-md px-2 text-sm text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg sm:h-9"
-                >
-                  <UserIcon className="h-4 w-4 shrink-0" />
-                  <span className="hidden max-w-32 truncate lg:inline">{user.displayName}</span>
-                </Link>
-                <Button variant="secondary" size="sm" onClick={onLogout} data-testid="sign-out">
-                  Sign out
-                </Button>
-              </div>
+              <ProfileMenu
+                user={user}
+                kyc={kyc}
+                onNavigate={onNavigate}
+                onStartVerification={onStartVerification}
+                onLogout={onLogout}
+              />
             ) : (
               <Button variant="primary" size="sm" onClick={onOpenLogin} data-testid="sign-in">
                 Sign in

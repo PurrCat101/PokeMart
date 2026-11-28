@@ -184,3 +184,15 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 015-notification-groups
+      author: pokemart
+      context: schema
+      comment: Group shipment notifications of one checkout into one inbox entry (migration 013)
+      changes:
+        - sqlFile:
+            path: ../migrations/013_notification_groups.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;

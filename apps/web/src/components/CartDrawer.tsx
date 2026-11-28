@@ -1,8 +1,9 @@
-import React from "react";
-import Image from "next/image";
-import { CartItem, WalletData, AuthUser, KycStatus } from "../types/api";
+import React, { useCallback, useState } from "react";
+import { SpriteImage } from "./SpriteImage";
+import { CartItem, WalletData, AuthUser, KycStatus, CheckoutFailure, CheckoutReceipt } from "../types/api";
 import { TrashIcon, CartIcon, PokeballIcon, BackpackIcon, UserIcon } from "./icons";
 import { QuantityStepper } from "./QuantityStepper";
+import { CheckoutReview } from "./CheckoutReview";
 import { Alert, Button, IconButton, Modal, ModalHeader, formatPokemonId, money, titleCase } from "./ui";
 import {
   verificationName,
@@ -30,7 +31,17 @@ interface CartDrawerProps {
   onUpdateQuantity: (line: CartItem, quantity: number) => void;
   onRemoveItem: (line: CartItem) => void;
   onClearCart: () => void;
+  /** Opens the review step for the whole cart. */
   onProceedToCheckout: () => void;
+  /** Non-null while the review step is open: the lines being paid for. */
+  checkoutLines: CartItem[] | null;
+  onBackToCart: () => void;
+  onExecuteCheckout: (
+    lines: CartItem[],
+    onProgress: (current: number, total: number, itemName: string) => void,
+  ) => Promise<{ completed: CheckoutReceipt[]; errors: CheckoutFailure[] }>;
+  /** Called after a receipt is closed: the review and the drawer both close. */
+  onCheckoutDone: () => void;
   onOpenLogin: () => void;
 }
 
@@ -75,7 +86,7 @@ function CartItemRow({
     >
       <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-surface-2">
         {sprite ? (
-          <Image src={sprite} alt="" width={56} height={56} unoptimized className="sprite h-14 w-14 object-contain" />
+          <SpriteImage src={sprite} size={56} className="h-full w-full" />
         ) : (
           <KindIcon className="h-6 w-6 text-fg-subtle" />
         )}
@@ -90,7 +101,7 @@ function CartItemRow({
             <p className="truncate font-semibold capitalize">{line.kind === "item" ? titleCase(line.item.name) : name}</p>
           </div>
           <IconButton
-            label={`Remove ${name} from bag`}
+            label={`Remove ${name} from cart`}
             onClick={() => onRemoveItem(line)}
             data-testid={cartTestId(line, "remove")}
             className="-mr-2 -mt-1 hover:text-danger"
@@ -130,9 +141,33 @@ export function CartDrawer({
   onRemoveItem,
   onClearCart,
   onProceedToCheckout,
+  checkoutLines,
+  onBackToCart,
+  onExecuteCheckout,
+  onCheckoutDone,
   onOpenLogin,
 }: CartDrawerProps) {
+  // True while an order is being processed: the drawer must not be dismissed then.
+  const [isCheckoutBusy, setIsCheckoutBusy] = useState(false);
+  const handleBusyChange = useCallback((busy: boolean) => setIsCheckoutBusy(busy), []);
+
   if (!isOpen) return null;
+
+  if (checkoutLines !== null) {
+    return (
+      <Modal variant="drawer" onClose={onClose} labelledBy="checkout-title" testId="checkout-dialog" dismissible={!isCheckoutBusy}>
+        <CheckoutReview
+          lines={checkoutLines}
+          wallet={wallet}
+          kyc={kyc}
+          onBack={onBackToCart}
+          onDone={onCheckoutDone}
+          onBusyChange={handleBusyChange}
+          onExecuteCheckout={onExecuteCheckout}
+        />
+      </Modal>
+    );
+  }
 
   const totalItemCount = cart.reduce((acc, line) => acc + line.quantity, 0);
   const subtotal = cart.reduce((acc, line) => acc + lineTotal(line), 0);
@@ -148,7 +183,7 @@ export function CartDrawer({
       <ModalHeader
         id="cart-title"
         icon={<CartIcon className="h-5 w-5" />}
-        title="Your bag"
+        title="Your Cart"
         subtitle={`${totalItemCount} ${totalItemCount === 1 ? "item" : "items"}`}
         onClose={onClose}
         closeTestId="cart-close"
@@ -160,7 +195,7 @@ export function CartDrawer({
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-surface-2 text-fg-muted">
               <CartIcon className="h-6 w-6" />
             </div>
-            <h3 className="mt-4 font-semibold">Your bag is empty</h3>
+            <h3 className="mt-4 font-semibold">Your cart is empty</h3>
             <p className="mt-1 max-w-xs text-sm text-fg-muted">Add a Pokémon or an item from the catalog and it will show up here.</p>
             <Button variant="secondary" onClick={onClose} className="mt-5">
               Keep browsing
@@ -171,7 +206,7 @@ export function CartDrawer({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium text-fg-muted">Items</h3>
               <Button variant="ghost" size="sm" onClick={onClearCart} data-testid="cart-clear" className="-mr-3">
-                Clear bag
+                Clear cart
               </Button>
             </div>
             <ul className="space-y-3">
@@ -220,12 +255,12 @@ export function CartDrawer({
           )}
           {isPendingReview && (
             <Alert tone="info" title="Verification under review" data-testid="cart-kyc-pending">
-              Purchases are paused until your account is approved. Your bag is saved.
+              Purchases are paused until your account is approved. Your cart is saved.
             </Alert>
           )}
           {!isPendingReview && blockedLines.length > 0 && (
             <Alert tone="danger" title="More verification needed" data-testid="cart-kyc-warning">
-              Remove {blockedLines.map(lineName).join(", ")} from your bag, or complete more verification to buy {blockedLines.length === 1 ? "it" : "them"}.
+              Remove {blockedLines.map(lineName).join(", ")} from your cart, or complete more verification to buy {blockedLines.length === 1 ? "it" : "them"}.
             </Alert>
           )}
           {!isPendingReview && blockedLines.length === 0 && unknownLines.length > 0 && (

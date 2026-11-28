@@ -34,8 +34,9 @@ export async function appendOutboxEvent(db: Pool | PoolConnection, input: Outbox
 
 // Shipment events are about a purchase, so they need its owner. The lookup runs on the same connection.
 export async function appendShipmentEvent(connection: PoolConnection, purchaseId: string, type: 'shipment.label_created' | 'shipment.delivered' | 'shipment.failed', data: Record<string, unknown>): Promise<void> {
-  const [rows] = await connection.query('SELECT user_id FROM purchases WHERE id=?', [purchaseId]);
-  const owner = (rows as Array<{ user_id: string }>)[0];
+  const [rows] = await connection.query('SELECT user_id, checkout_id FROM purchases WHERE id=?', [purchaseId]);
+  const owner = (rows as Array<{ user_id: string; checkout_id: string | null }>)[0];
   if (!owner) throw new Error(`Cannot write ${type}: purchase ${purchaseId} not found`);
-  await appendOutboxEvent(connection, { type, userId: owner.user_id, referenceId: purchaseId, occurredAt: new Date(), data: { purchaseId, ...data } });
+  // checkoutId lets the inbox group the shipments of one checkout into one entry (null for a single purchase).
+  await appendOutboxEvent(connection, { type, userId: owner.user_id, referenceId: purchaseId, occurredAt: new Date(), data: { purchaseId, checkoutId: owner.checkout_id, ...data } });
 }

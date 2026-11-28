@@ -128,7 +128,7 @@ export function OrdersView({ kind, onKindChange, rows, totalCount, limit, offset
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 id="orders-heading" className="text-2xl font-bold tracking-tight">
-            Orders
+            My Purchases
           </h1>
           <p className="mt-1 text-sm text-fg-muted">
             <span className="font-mono tabular-nums">{totalCount}</span> {noun} {totalCount === 1 ? "order" : "orders"} · delivery status updates automatically
@@ -194,7 +194,7 @@ export function OrdersView({ kind, onKindChange, rows, totalCount, limit, offset
                 <td colSpan={6} className="block px-4 py-14 text-center md:table-cell">
                   <LedgerIcon className="mx-auto mb-2 h-5 w-5 text-fg-subtle" />
                   <p className="font-semibold">No {noun} orders yet</p>
-                  <p className="mt-1 text-fg-muted">Orders you place will show up here with their delivery status.</p>
+                  <p className="mt-1 text-fg-muted">Purchases you make will show up here with their delivery status.</p>
                 </td>
               </tr>
             ) : (

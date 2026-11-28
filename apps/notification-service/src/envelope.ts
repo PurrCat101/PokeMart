@@ -43,21 +43,28 @@ function referenceOf(type: EventType, data: Record<string, unknown>): string {
   return value;
 }
 
+// Shipment events of one checkout share a group, so the inbox can show them as one entry. Other events are not grouped.
+export function groupKeyOf(envelope: Envelope): string | null {
+  if (!envelope.type.startsWith('shipment.')) return null;
+  const checkoutId = envelope.data.checkoutId;
+  return typeof checkoutId === 'string' && UUID.test(checkoutId) ? checkoutId : envelope.referenceId;
+}
+
 // Title and body are built here, from the event, so the provider and the inbox show the same text.
 export function present(envelope: Envelope): { title: string; body: string } {
   const d = envelope.data;
   switch (envelope.type) {
     case 'order.placed':
-      return { title: 'คำสั่งซื้อสำเร็จ', body: `รับคำสั่งซื้อ ${String(d.lineCount ?? 1)} รายการ รวม ${String(d.totalPrice ?? '-')} บาท` };
+      return { title: 'Order placed', body: `${String(d.lineCount ?? 1)} item(s) for ${String(d.totalPrice ?? '-')} ₽` };
     case 'shipment.label_created':
-      return { title: 'สร้างป้ายจัดส่งแล้ว', body: `หมายเลขพัสดุ ${String(d.trackingNumber ?? '-')}` };
+      return { title: 'Shipping label created', body: `Tracking number ${String(d.trackingNumber ?? '-')}` };
     case 'shipment.delivered':
-      return { title: 'ส่งสินค้าถึงแล้ว', body: 'พัสดุถึงปลายทางแล้ว' };
+      return { title: 'Delivered', body: 'Your parcel has arrived' };
     case 'shipment.failed':
-      return { title: 'การจัดส่งไม่สำเร็จ', body: `สาเหตุ ${String(d.reason ?? d.deliveryStatus ?? 'ไม่ทราบสาเหตุ')}` };
+      return { title: 'Shipment failed', body: `Reason: ${String(d.reason ?? d.deliveryStatus ?? 'unknown')}` };
     case 'topup.completed':
-      return { title: 'เติมเงินสำเร็จ', body: `เติมเงิน ${String(d.amountBaht ?? '-')} บาท` };
+      return { title: 'Top-up completed', body: `${String(d.amountBaht ?? '-')} ₽ added to your wallet` };
     case 'topup.failed':
-      return { title: 'เติมเงินไม่สำเร็จ', body: `สาเหตุ ${String(d.reason ?? 'ไม่ทราบสาเหตุ')}` };
+      return { title: 'Top-up failed', body: `Reason: ${String(d.reason ?? 'unknown')}` };
   }
 }

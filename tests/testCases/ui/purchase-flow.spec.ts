@@ -73,8 +73,9 @@ test('trainer purchases one Pokémon and sees wallet, stock, and order history u
   await expect(page.getByTestId('checkout-success')).toBeVisible();
   await expect(page.getByTestId('checkout-errors')).toHaveCount(0);
 
+  // The receipt list is hidden in the UI; the rows stay in the DOM and carry the purchase id.
   const checkoutPurchase = page.locator('[data-testid^="checkout-purchase-"]').first();
-  await expect(checkoutPurchase).toBeVisible();
+  await expect(checkoutPurchase).toBeAttached();
   const purchaseTestId = await checkoutPurchase.getAttribute('data-testid');
   const purchaseId = purchaseTestId?.replace(/^checkout-purchase-/, '');
   if (!purchaseId || purchaseId === purchaseTestId) {

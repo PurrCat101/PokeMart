@@ -7,7 +7,6 @@ import { lineKey, lineMaxQuantity, lineRequiredKyc, normalizeCart, verificationN
 import type { AuthUser, CartItem, CheckoutFailure, CheckoutLineRequest, CheckoutReceipt, KycStatus, WalletData } from "../types/api";
 import { Header } from "../components/Header";
 import { CartDrawer } from "../components/CartDrawer";
-import { CheckoutModal } from "../components/CheckoutModal";
 import { KycBanner } from "../components/KycBanner";
 import { KycPromptModal } from "../components/KycPromptModal";
 import { KycVerificationView } from "../components/KycVerificationView";
@@ -29,6 +28,8 @@ interface AppState {
   kyc: KycStatus | null;
   /** Opens the verification form in place of the current page. */
   startVerification: () => void;
+  /** Re-reads the wallet and verification status (after a top-up or purchase). */
+  refreshAccount: () => Promise<void>;
   addLine: (line: CartItem) => void;
   buyNow: (line: CartItem) => void;
   openLogin: () => void;
@@ -54,7 +55,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  // null = checkout closed. Holds the whole bag, or one line for "Buy now".
+  // null = the cart shows its list. Set to the lines being reviewed in the review-and-pay step.
   const [checkoutLines, setCheckoutLines] = useState<CartItem[] | null>(null);
   const [buyNowAfterLogin, setBuyNowAfterLogin] = useState<CartItem | null>(null);
   const [purchaseVersion, setPurchaseVersion] = useState(0);
@@ -93,6 +94,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // ignore storage quota error
     }
   };
+
+  const refreshAccount = useCallback(async () => {
+    const account = await api.getAccountInfo();
+    setWallet(account.wallet);
+    setKyc(account.kyc);
+  }, []);
 
   const syncSession = useCallback(async () => {
     try {
@@ -138,8 +145,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToast({
       id: crypto.randomUUID(),
       type: "success",
-      title: `Added ${lineName(line)} × ${line.quantity} to bag`,
-      message: `Total items in bag: ${updatedCart.reduce((a, b) => a + b.quantity, 0)}`,
+      title: `Added ${lineName(line)} × ${line.quantity} to cart`,
+      message: `Total items in cart: ${updatedCart.reduce((a, b) => a + b.quantity, 0)}`,
     });
   };
 
@@ -157,14 +164,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveCart(cart.filter((c) => lineKey(c) !== key));
   };
 
-  // "Buy now" pays for one line without touching the bag.
+  // "Buy now" puts the line in the cart and opens Your Cart, so the buyer reviews it before paying there.
   const buyNow = (line: CartItem) => {
     if (!user) {
       setBuyNowAfterLogin(line);
       setIsLoginOpen(true);
       return;
     }
-    setCheckoutLines([line]);
+    addLine(line);
+    setIsCartOpen(true);
   };
 
   const handleLogin = async (credentials: { email: string; password: string }) => {
@@ -175,7 +183,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWallet(account.wallet);
     setKyc(account.kyc);
     if (buyNowAfterLogin) {
-      setCheckoutLines([buyNowAfterLogin]);
+      addLine(buyNowAfterLogin);
+      setIsCartOpen(true);
       setBuyNowAfterLogin(null);
     }
     setToast({
@@ -206,7 +215,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void) => {
     const completed: CheckoutReceipt[] = [];
     const errors: CheckoutFailure[] = [];
-    onProgress(1, 1, "your bag");
+    onProgress(1, 1, "your cart");
 
     const { checkoutId } = purchaseAttempts.current.begin(lines);
     try {
@@ -291,6 +300,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wallet,
       kyc,
       startVerification: () => setIsVerifying(true),
+      refreshAccount,
       addLine,
       buyNow,
       openLogin: () => setIsLoginOpen(true),
@@ -308,6 +318,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         <Header
           user={user}
           wallet={wallet}
+          kyc={kyc}
+          onStartVerification={() => setIsVerifying(true)}
           cartCount={cart.reduce((acc, c) => acc + c.quantity, 0)}
           onOpenCart={() => setIsCartOpen(true)}
           onOpenLogin={() => setIsLoginOpen(true)}
@@ -341,7 +353,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         <CartDrawer
           isOpen={isCartOpen}
-          onClose={() => setIsCartOpen(false)}
+          onClose={() => {
+            setIsCartOpen(false);
+            setCheckoutLines(null);
+          }}
           cart={cart}
           wallet={wallet}
           user={user}
@@ -349,23 +364,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           onUpdateQuantity={updateCartQuantity}
           onRemoveItem={removeFromCart}
           onClearCart={() => saveCart([])}
-          onProceedToCheckout={() => {
+          onProceedToCheckout={() => setCheckoutLines(cart)}
+          checkoutLines={checkoutLines}
+          onBackToCart={() => setCheckoutLines(null)}
+          onExecuteCheckout={executeCheckout}
+          onCheckoutDone={() => {
+            setCheckoutLines(null);
             setIsCartOpen(false);
-            setCheckoutLines(cart);
           }}
           onOpenLogin={() => {
             setIsCartOpen(false);
             setIsLoginOpen(true);
           }}
-        />
-
-        <CheckoutModal
-          isOpen={checkoutLines !== null}
-          onClose={() => setCheckoutLines(null)}
-          lines={checkoutLines ?? []}
-          wallet={wallet}
-          kyc={kyc}
-          onExecuteCheckout={executeCheckout}
         />
 
         {isLoginOpen && (

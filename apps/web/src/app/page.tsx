@@ -198,10 +198,10 @@ export default function CatalogPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 id="catalog-heading" className="text-2xl font-bold tracking-tight">
-                Catalog
+                Shop
               </h1>
               <p className="mt-1 text-sm text-fg-muted">
-                {catalogKind === "pokemon" ? "Choose a Pokémon, set a quantity, and add it to your bag." : "Items for your trainer. Some need extra verification."}
+                {catalogKind === "pokemon" ? "Choose a Pokémon, set a quantity, and add it to your cart." : "Items for your trainer. Some need extra verification."}
               </p>
             </div>
 

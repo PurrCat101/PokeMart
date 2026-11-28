@@ -77,6 +77,15 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
+/** A top-up as the BFF returns it. */
+export interface TopUp {
+  topUpId: string;
+  amount: number;
+  status: "PENDING" | "COMPLETED" | "FAILED" | "UNKNOWN" | string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WalletData {
   userId: string;
   balance: number;
@@ -165,6 +174,8 @@ export interface NotificationItem {
   title: string;
   body: string;
   referenceId: string;
+  /** How many events this entry stands for (shipments of one checkout are grouped). */
+  itemCount: number;
   createdAt: string;
   readAt: string | null;
 }

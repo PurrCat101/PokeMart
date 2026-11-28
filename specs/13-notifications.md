@@ -197,6 +197,7 @@ Test-only routes (ไม่เปิดผ่าน BFF และไม่อย
 
 กฎ
 
+- Shipment events (`shipment.label_created`, `shipment.delivered`, `shipment.failed`) ของ checkout เดียวกันแสดงเป็นรายการเดียวพร้อม `itemCount` (จัดกลุ่มตามประเภทและ `group_key` = checkoutId) แถวของแต่ละ event ยังเก็บไว้เพื่อ audit และการกดอ่านรายการหนึ่งจะอ่านทั้งกลุ่ม
 - ผู้ใช้เห็นเฉพาะ notification ของตัวเอง ถ้า `notificationId` เป็นของคนอื่นให้ตอบ `404 NOTIFICATION_NOT_FOUND` เหมือน purchase ของผู้ใช้อื่น
 - `notificationId` ไม่ใช่ `eventId` Inbox row มี id ของตัวเอง
 - Error ใช้ envelope สาธารณะเดียวกับ endpoint อื่น ([`03-api-contract.md`](03-api-contract.md))

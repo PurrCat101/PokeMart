@@ -185,7 +185,7 @@ function mapNotification(value: unknown) {
   if (typeof item.id !== 'string' || typeof item.type !== 'string' || typeof item.title !== 'string' || typeof item.body !== 'string' || typeof item.createdAt !== 'string') {
     throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid notification');
   }
-  return { id: item.id, type: item.type, title: item.title, body: item.body, referenceId: item.referenceId, createdAt: item.createdAt, readAt: typeof item.readAt === 'string' ? item.readAt : null };
+  return { id: item.id, type: item.type, title: item.title, body: item.body, referenceId: item.referenceId, itemCount: typeof item.itemCount === 'number' ? item.itemCount : 1, createdAt: item.createdAt, readAt: typeof item.readAt === 'string' ? item.readAt : null };
 }
 function mapNotificationPage(value: unknown) {
   const page = asRecord(value);
@@ -267,7 +267,7 @@ async function callUpstream(req: Request, path: string, method = 'GET', body?: u
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeout); const started = Date.now();
     try {
-      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(path === '/pokemart/v1/wallet/top-ups' && req.header('x-lab-payment-fault') ? { 'X-Lab-Payment-Fault': req.header('x-lab-payment-fault') as string } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       observeUpstream(response.status, (Date.now() - started) / 1000);
       log({ severity: 'info', requestId: resRequestId(req), upstreamStatus: response.status, upstreamDurationMs: Date.now() - started }); clearTimeout(timer); return response;
     } catch (error) { clearTimeout(timer); failure = error; countUpstreamFailure(); }

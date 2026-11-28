@@ -43,6 +43,9 @@ test('ITEM-UI-001 an item bought in the web UI appears in Orders with its delive
   await page.getByTestId('catalog-search-submit').click();
   await expect(page.getByTestId(`item-card-${kycCatalog.itemId}`)).toBeVisible();
   await page.getByTestId(`item-buy-now-${kycCatalog.itemId}`).click();
+  // Buy now puts the item in Your Cart first; the buyer reviews it there and then pays.
+  await expect(page.getByTestId('cart-drawer')).toBeVisible();
+  await page.getByTestId('cart-proceed-to-checkout').click();
   await expect(page.getByTestId('checkout-dialog')).toBeVisible();
   await page.getByTestId('checkout-confirm').click();
   await expect(page.getByTestId('checkout-success')).toBeVisible();

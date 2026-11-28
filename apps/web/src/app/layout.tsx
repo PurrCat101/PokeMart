@@ -22,7 +22,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: "PokéMart",
-  description: "Browse the PokéMart catalog, manage your bag, and track your orders.",
+  description: "Browse the PokéMart catalog, manage your cart, and track your orders.",
 };
 
 export const viewport: Viewport = {

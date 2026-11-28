@@ -82,7 +82,7 @@ test('UI-RETRY-001 a retry after a lost answer re-sends the same checkoutId and 
   await expect(page.getByTestId('checkout-errors')).toHaveCount(0);
   expect(sent).toHaveLength(2);
   expect(sent[1]).toBe(sent[0]);
-  await expect(page.getByTestId(`checkout-purchase-${committedPurchaseId}`)).toBeVisible();
+  await expect(page.getByTestId(`checkout-purchase-${committedPurchaseId}`)).toBeAttached();
 });
 
 test('UI-RETRY-002 a clear rejection frees the checkoutId, so the next attempt is a new checkout', async ({ page }) => {

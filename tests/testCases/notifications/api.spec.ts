@@ -213,4 +213,29 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
       await closeBag(bag);
     }
   });
+
+  test('NOI-011 the shipments of one checkout show as one inbox entry with their count, and reading it reads the group', async ({ bffRequest }) => {
+    const checkoutId = randomUUID();
+    const envelopes = [0, 1, 2].map((index) => {
+      const purchaseId = randomUUID();
+      return { envelope: lab.makeEnvelope('shipment.label_created', { purchaseId, checkoutId, trackingNumber: `LAB-GROUP-${index}` }), purchaseId };
+    });
+    for (const { envelope, purchaseId } of envelopes) await lab.insertOutboxEvent(database, envelope, purchaseId);
+    for (const { envelope } of envelopes) {
+      await expect.poll(() => lab.inboxRowCount(database, envelope.eventId), { timeout: 60_000 }).toBe(1);
+    }
+
+    // Each event keeps its own row for audit, but the inbox API shows the checkout as one entry.
+    type Entry = { id: string; referenceId: string; itemCount: number; readAt: string | null; title: string };
+    const inbox = async () => (await (await bffRequest.get('/api/notifications?limit=100')).json() as { items: Entry[] }).items;
+    const entries = (await inbox()).filter((item) => item.referenceId === checkoutId);
+    expect(entries, 'one entry for the checkout').toHaveLength(1);
+    expect(entries[0].itemCount).toBe(3);
+    expect(entries[0].readAt).toBeNull();
+
+    const read = await bffRequest.post(`/api/notifications/${entries[0].id}/read`);
+    expect(read.status()).toBe(204);
+    const after = (await inbox()).find((item) => item.referenceId === checkoutId);
+    expect(after?.readAt, 'reading the entry reads every event in its group').not.toBeNull();
+  });
 });

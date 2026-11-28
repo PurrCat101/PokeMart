@@ -31,6 +31,11 @@ export function WalletMenu({ wallet, onNavigate }: { wallet: WalletData | null; 
     };
   }, [open]);
 
+  const close = () => {
+    setOpen(false);
+    onNavigate();
+  };
+
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -38,14 +43,14 @@ export function WalletMenu({ wallet, onNavigate }: { wallet: WalletData | null; 
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        aria-label="Wallet"
         data-testid="wallet-menu-button"
         className={cx(
-          "inline-flex h-11 items-center justify-center gap-2 rounded-md border border-line px-3 text-sm font-medium transition-colors hover:bg-surface-2 sm:h-9",
+          "inline-flex h-11 w-11 items-center justify-center rounded-md border border-line text-sm font-medium transition-colors hover:bg-surface-2 sm:h-9 sm:w-9",
           open ? "bg-surface-2" : "bg-surface",
         )}
       >
         <WalletIcon className="h-4 w-4 text-ok" />
-        <span className="hidden sm:inline">Wallet</span>
       </button>
 
       {open && (
@@ -54,21 +59,28 @@ export function WalletMenu({ wallet, onNavigate }: { wallet: WalletData | null; 
           data-testid="wallet-menu"
           className="absolute right-0 top-full z-40 mt-2 w-64 rounded-lg border border-line bg-surface p-4 shadow-lg"
         >
-          <p className="text-xs text-fg-muted">Wallet balance</p>
+          <p className="text-xs text-fg-muted">Balance</p>
           <p data-testid="wallet-balance" className="mt-1 font-mono text-2xl font-bold tabular-nums">
             {wallet ? money(wallet.balance) : "₽ ---"}
           </p>
-          <Link
-            href="/profile"
-            onClick={() => {
-              setOpen(false);
-              onNavigate();
-            }}
-            data-testid="wallet-menu-profile"
-            className="mt-4 block rounded-md border border-line px-3 py-2 text-center text-sm font-medium transition-colors hover:bg-surface-2"
-          >
-            View profile
-          </Link>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Link
+              href="/wallet"
+              onClick={close}
+              data-testid="wallet-menu-open"
+              className="rounded-md border border-line px-3 py-2 text-center text-sm font-medium transition-colors hover:bg-surface-2"
+            >
+              My wallet
+            </Link>
+            <Link
+              href="/wallet#top-up"
+              onClick={close}
+              data-testid="wallet-menu-topup"
+              className="rounded-md bg-brand px-3 py-2 text-center text-sm font-semibold text-brand-fg transition-colors hover:opacity-90"
+            >
+              Top up
+            </Link>
+          </div>
         </div>
       )}
     </div>

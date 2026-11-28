@@ -985,7 +985,7 @@ components:
             $ref: '#/components/schemas/Purchase'
     Notification:
       type: object
-      required: [id, type, title, body, referenceId, createdAt, readAt]
+      required: [id, type, title, body, referenceId, itemCount, createdAt, readAt]
       properties:
         id:
           type: string
@@ -1001,6 +1001,10 @@ components:
           type: string
           format: uuid
           description: The checkout, purchase or top-up the notification is about.
+        itemCount:
+          type: integer
+          minimum: 1
+          description: How many events this entry stands for. Shipment events of one checkout are shown as one entry with their count.
         createdAt:
           type: string
           format: date-time

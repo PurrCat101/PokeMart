@@ -20,6 +20,7 @@ import {
   KycStatus,
   KycSubmission,
   NotificationsPageResponse,
+  TopUp,
 } from "../types/api";
 
 /** Codes the user can act on themselves (fix input, add funds, sign in, verify). Everything else is a system fault. */
@@ -194,6 +195,16 @@ export const api = {
 
   async getMe(): Promise<{ user: AuthUser }> {
     return request<{ user: AuthUser }>("/api/auth/me");
+  },
+
+  /** Adds funds through the payment provider. The caller picks the topUpId and keeps it for a retry. */
+  async createTopUp(topUpId: string, amount: number, labFault?: "decline"): Promise<TopUp> {
+    return request<TopUp>("/api/wallet/top-ups", {
+      method: "POST",
+      // Lab only: the simulator's test card asks the payment mock to decline. The body stays topUpId + amount.
+      headers: labFault ? { "X-Lab-Payment-Fault": labFault } : undefined,
+      body: JSON.stringify({ topUpId, amount }),
+    });
   },
 
   async getAccountInfo(): Promise<AccountInfo> {
