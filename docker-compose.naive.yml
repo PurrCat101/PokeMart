@@ -1,0 +1,6 @@
+# Override for the notification lab's naive run (specs/13-notifications.md, section 7). Use it only through
+# `make test-notifications-naive`, which switches notification-service to NOTIFY_MODE=naive and switches it back.
+services:
+  notification-service:
+    environment:
+      NOTIFY_MODE: naive

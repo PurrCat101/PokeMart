@@ -1,4 +1,4 @@
-.PHONY: help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-observability test-mocked test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
+.PHONY: help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-notifications test-notifications-naive test-observability test-mocked test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
 
 # Container engine: Podman only. `podman compose` must use podman-compose as its provider (set the user
 # environment variable PODMAN_COMPOSE_PROVIDER to the podman-compose.exe path). Without it, `podman compose`
@@ -45,6 +45,8 @@ build-images: ## Build every service image with podman (compose --build does not
 	podman build -f apps/kyc-api/Dockerfile -t $(IMAGE_PREFIX)kyc-api:latest .
 	podman build -f apps/bff/Dockerfile -t $(IMAGE_PREFIX)bff:latest .
 	podman build -f apps/shipping-mock/Dockerfile -t $(IMAGE_PREFIX)shipping-mock:latest .
+	podman build -f apps/notification-service/Dockerfile -t $(IMAGE_PREFIX)notification-service:latest .
+	podman build -f apps/notification-provider-mock/Dockerfile -t $(IMAGE_PREFIX)notification-provider-mock:latest .
 
 # podman-compose's `up --wait` never returns while any service lacks a healthcheck (kyc-api, shipping-worker)
 # or has exited (liquibase), so readiness is polled through the BFF /ready endpoint instead (up to ~2 minutes).
@@ -52,7 +54,7 @@ WAIT_READY = for i in $$(seq 1 60); do $(COMPOSE) exec -T bff curl -sf http://lo
 
 # `up -d` keeps a running container even when its image was just rebuilt, so a code change (for example
 # queries that match a new schema) would not take effect. Recreate the services built from this repo's code.
-APP_SERVICES = pokemart-api shipping-worker bff
+APP_SERVICES = pokemart-api shipping-worker bff notification-service notification-provider-mock
 
 up: build-images ## Build images, start the core stack and wait for it to become ready
 	$(COMPOSE) up -d --remove-orphans
@@ -118,6 +120,15 @@ test-kyc: ## KYC levels, review status and verification form (one account per te
 
 test-items: ## Item order history and item inventory (API and web UI)
 	$(NPM) run test:items
+
+test-notifications: ## Notification lab (RabbitMQ outbox, inbox, provider mock): API and web UI, hardened mode
+	$(NPM) run test:notifications
+
+# Runs the same suite against NOTIFY_MODE=naive. NOI-002..008 are supposed to FAIL here: that is the lab. The stack is
+# put back to hardened afterwards, whatever the result.
+test-notifications-naive: ## Same suite with the naive consumer: NOI-002..008 must fail (lab demo), then hardened is restored
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.naive.yml up -d --no-deps --force-recreate notification-service
+	@$(NPM) run test:notifications; status=$$?; $(COMPOSE) up -d --no-deps --force-recreate notification-service; exit $$status
 
 db-seed: ## Confirm baseline data is present in the local lab
 	$(COMPOSE) exec -T mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE" -e "SELECT COUNT(*) AS catalog_records FROM listings;"'

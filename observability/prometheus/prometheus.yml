@@ -17,3 +17,7 @@ scrape_configs:
   - job_name: shipping-worker
     static_configs:
       - targets: ["shipping-worker:4010"]
+
+  - job_name: notification-service
+    static_configs:
+      - targets: ["notification-service:4006"]

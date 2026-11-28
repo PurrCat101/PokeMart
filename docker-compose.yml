@@ -129,6 +129,7 @@ services:
       - ./specs/kyc-openapi.yaml:/docs/3-kyc-api.yaml:ro
       - ./specs/payment-mock-openapi.yaml:/docs/4-payment-mock.yaml:ro
       - ./specs/shipping-mock-openapi.yaml:/docs/5-shipping-mock.yaml:ro
+      - ./specs/notification-provider-openapi.yaml:/docs/6-notification-provider.yaml:ro
 
   shipping-mock:
     build:
@@ -170,6 +171,83 @@ services:
       shipping-mock:
         condition: service_started
       payment-mock:
+        condition: service_started
+
+  # ---- Notification lab (specs/13-notifications.md) ----
+  # The broker. Pinned to a patch release; the management plugin is on port 15672 (guest/guest, local lab only).
+  rabbitmq:
+    image: rabbitmq:4.0.9-management
+    ports:
+      - "${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
+    # Podman for Windows: the image entrypoint writes the Erlang cookie as root (mode 0400) and then drops to the
+    # rabbitmq user, which cannot read it (EACCES). Starting rabbitmq-server directly keeps it under the same user as the
+    # cookie. Lab-only cookie value. No volume: `stop`/`start` keep queues in the container, `down` clears them.
+    entrypoint: ["rabbitmq-server"]
+    environment:
+      RABBITMQ_ERLANG_COOKIE: pokemart-lab-local-cookie
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  notification-provider-mock:
+    build:
+      context: .
+      dockerfile: apps/notification-provider-mock/Dockerfile
+    environment:
+      PORT: 4007
+      LOKI_URL: http://loki:3100
+    ports: ["${NOTIFICATION_PROVIDER_HOST_PORT:-4007}:4007"]
+
+  # Relay (outbox -> RabbitMQ) and inbox consumer (RabbitMQ -> inbox, provider) in one process.
+  # NOTIFY_MODE defaults to hardened. docker-compose.naive.yml switches it to naive for the lab's "show the bug" run.
+  notification-service:
+    build:
+      context: .
+      dockerfile: apps/notification-service/Dockerfile
+    environment:
+      PORT: 4006
+      NOTIFY_MODE: ${NOTIFY_MODE:-hardened}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pokemart_lab}
+      MYSQL_USER: ${MYSQL_USER:-pokemart_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me_for_local_development}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      NOTIFY_PROVIDER_BASE_URL: http://notification-provider-mock:4007
+      NOTIFY_PROVIDER_TIMEOUT_MS: 2000
+      NOTIFY_RATE_PER_SECOND: 5
+      NOTIFY_PREFETCH: 5
+      NOTIFY_MAX_ATTEMPTS: 5
+      NOTIFY_BACKOFF_BASE_MS: 1000
+      NOTIFY_BREAKER_THRESHOLD: 5
+      NOTIFY_BREAKER_COOLDOWN_MS: 5000
+      # Lab values: 10 seconds for every event type, so the TTL tests finish in seconds. Production values are in the spec.
+      NOTIFY_TTL_ORDER_PLACED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      NOTIFY_TTL_SHIPMENT_LABEL_CREATED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      NOTIFY_TTL_SHIPMENT_DELIVERED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      NOTIFY_TTL_SHIPMENT_FAILED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      NOTIFY_TTL_TOPUP_COMPLETED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      NOTIFY_TTL_TOPUP_FAILED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
+      LOKI_URL: http://loki:3100
+    ports: ["${NOTIFICATION_SERVICE_HOST_PORT:-4006}:4006"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4006/health"] # busybox wget: the Alpine image has no curl
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      notification-provider-mock:
         condition: service_started
 
   # ---- Observability (docker compose --profile observability up, or `make observe`) ----

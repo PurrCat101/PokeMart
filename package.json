@@ -4,7 +4,7 @@
   "private": true,
   "workspaces": ["apps/*", "tests"],
   "scripts": {
-    "build": "npm run build --workspace=@pokemart/bff --workspace=@pokemart/api --workspace=@pokemart/payment-mock --workspace=@pokemart/kyc-api",
+    "build": "npm run build --workspace=@pokemart/bff --workspace=@pokemart/api --workspace=@pokemart/payment-mock --workspace=@pokemart/kyc-api --workspace=@pokemart/notification-service --workspace=@pokemart/notification-provider-mock",
     "build:web": "npm run build --workspace=@pokemart/web",
     "lint:web": "npm run lint --workspace=@pokemart/web",
     "dev": "npm run dev --workspace=@pokemart/web",
@@ -23,10 +23,14 @@
     "test:pokeapi": "npm run test:pokeapi --workspace=@pokemart/tests",
     "test:purchase-retry": "npm run test:purchase-retry --workspace=@pokemart/tests",
     "test:e2e": "npm run test:e2e --workspace=@pokemart/tests",
+    "test:kyc": "npm run test:kyc --workspace=@pokemart/tests",
     "test:items": "npm run test:items --workspace=@pokemart/tests",
     "test:shipping": "npm run test:shipping --workspace=@pokemart/tests",
     "test:observability": "npm run test:observability --workspace=@pokemart/tests",
-    "update-shipment-status": "tsx scripts/update-shipment-status.ts"
+    "update-shipment-status": "tsx scripts/update-shipment-status.ts",
+    "test:notifications": "npm run test:notifications --workspace=@pokemart/tests",
+    "start:notification-service": "npm run start --workspace=@pokemart/notification-service",
+    "start:notification-provider-mock": "npm run start --workspace=@pokemart/notification-provider-mock"
   },
   "devDependencies": {
     "@types/node": "22.18.6",

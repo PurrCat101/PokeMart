@@ -1,0 +1,78 @@
+openapi: 3.0.3
+info:
+  title: PokéMart notification provider mock
+  version: 1.0.0
+  description: |
+    The external message provider that notification-service calls (specs/13-notifications.md, section 8).
+    Only the send contract is listed here. The /__test routes exist for the lab's tests only: they are not part of this
+    contract, are not exposed through the BFF, and must not be called by the web app.
+servers:
+  - url: http://localhost:4007
+paths:
+  /provider/v1/messages:
+    post:
+      summary: Send one notification message
+      description: |
+        Hardened consumers send `Idempotency-Key` = `eventId`. A request whose key was already accepted gets the first
+        answer back with `duplicate: true` and is not counted as a new message. Naive consumers send no key, so every
+        request counts as new.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Message'
+      responses:
+        '202':
+          description: Accepted (or a duplicate of an accepted key)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+        '400':
+          description: eventId or type missing
+        '429':
+          description: Above the configured rate (rate-limit mode only)
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+        '503':
+          description: Provider down (down mode). Nothing is recorded.
+components:
+  schemas:
+    Message:
+      type: object
+      required: [eventId, type]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          type: string
+        userId:
+          type: string
+        referenceId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        body:
+          type: string
+    Accepted:
+      type: object
+      required: [messageId, duplicate]
+      properties:
+        messageId:
+          type: string
+        duplicate:
+          type: boolean

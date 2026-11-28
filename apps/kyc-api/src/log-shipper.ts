@@ -5,7 +5,7 @@
  * Off unless LOKI_URL is set. Best effort: a dead Loki drops batches and says so once; it never slows
  * or breaks the service.
  *
- * Copies of this file live in apps/bff/src, apps/pokemart-api/src, apps/shipping-mock/src, apps/kyc-api/src
+ * Copies of this file live in apps/bff/src, apps/pokemart-api/src, apps/shipping-mock/src, apps/notification-provider-mock/src, apps/notification-service/src, apps/kyc-api/src
  * and apps/payment-mock/src.
  * Keep them identical.
  */
