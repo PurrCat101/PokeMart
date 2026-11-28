@@ -115,3 +115,5 @@ The migration also stops (and the backup is the way back) if a purchase ID exist
 `make db-reset` deletes the local Compose volume, then re-applies every Liquibase changeset, and is destructive. It must never be used for shared or production data.
 
 `database/migrations/011_create_checkouts.sql` (Liquibase changeset `013`) adds `checkouts` and `purchases.checkout_id` for the atomic bag checkout (`POST /checkouts`). A checkout row is written inside the checkout transaction, so a rejected checkout leaves no row and its id can be used again. Run `make db-migrate` on an existing volume; DDL commits implicitly, so back up first as for migration 008.
+
+`database/migrations/012_create_notifications.sql` (Liquibase changeset `014`) adds the notification lab tables: `outbox_events` (written in the same transaction as the business change), `processed_events` (consumer dedupe), `notifications` (the in-app inbox) and `notification_attempts` (one row per provider attempt or decision). See [`specs/13-notifications.md`](../specs/13-notifications.md), section 10 and section 16 for the deliberate differences from the proposal. Run `make db-migrate` on an existing volume.

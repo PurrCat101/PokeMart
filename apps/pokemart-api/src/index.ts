@@ -3,6 +3,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import { registry, observeRequest } from './metrics.js';
 import { installLogShipper } from './log-shipper.js';
 import mysql from 'mysql2/promise';
+import { appendOutboxEvent } from './outbox.js';
 
 type Row = Record<string, any>;
 
@@ -471,6 +472,7 @@ async function createPurchase(userId: string, body: unknown): Promise<Row> {
     await connection.query(`UPDATE listings SET stock=stock-? WHERE ${product.column}=?`, [quantity, productId]);
     await connection.query('UPDATE user_wallet SET balance=balance-? WHERE user_id=?', [total, userId]);
     await connection.query(`INSERT INTO user_inventory (user_id,${product.column},quantity) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)`, [userId, productId, quantity]);
+    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: purchaseId, occurredAt: createdAt, data: { purchaseId, lineCount: 1, totalPrice: total } });
     const response = asPurchase({ id: purchaseId, kind: kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: productId, pokemonName: listing.name, itemId: productId, itemName: listing.name, quantity, unitPrice: listing.price, totalPrice: total, createdAt });
     await connection.commit(); return response;
   } catch (error) {
@@ -600,6 +602,7 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
     await connection.query('UPDATE user_wallet SET balance=balance-? WHERE user_id=?', [total, userId]);
     const response = { checkoutId, purchases };
     await connection.query('UPDATE checkouts SET response_json=? WHERE id=?', [JSON.stringify(response), checkoutId]);
+    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: checkoutId, occurredAt: createdAt, data: { checkoutId, lineCount: lines.length, totalPrice: total } });
     await connection.commit();
     return { replayed: false, body: response };
   } catch (error) {
@@ -627,6 +630,35 @@ app.get('/pokemart/v1/items/inventory', authenticate, async (req, res, next) => 
   } catch (error) { next(error); }
 });
 
+// Inbox (specs/13-notifications.md, section 9). Rows are written by notification-service; this API only reads them and
+// sets read_at. Every query filters by the caller's user_id, so another user's id is simply "not found".
+const NOTIFICATION_SELECT = 'SELECT id, type, title, body, reference_id AS referenceId, read_at AS readAt, created_at AS createdAt FROM notifications';
+function asNotification(row: Row) {
+  return { id: row.id, type: row.type, title: row.title, body: row.body, referenceId: row.referenceId, createdAt: new Date(row.createdAt).toISOString(), readAt: row.readAt ? new Date(row.readAt).toISOString() : null };
+}
+app.get('/pokemart/v1/notifications', authenticate, async (req, res, next) => {
+  try {
+    const id = userId(res); const { limit, offset } = pageParams(req);
+    const [countRows] = await pool.query('SELECT COUNT(*) AS count, SUM(read_at IS NULL) AS unread FROM notifications WHERE user_id=?', [id]);
+    const [rows] = await pool.query(`${NOTIFICATION_SELECT} WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [id, limit, offset]);
+    const counts = (countRows as Row[])[0];
+    res.json({ count: Number(counts.count), unreadCount: Number(counts.unread ?? 0), limit, offset, results: (rows as Row[]).map(asNotification) });
+  } catch (error) { next(error); }
+});
+app.post('/pokemart/v1/notifications/read-all', authenticate, async (_req, res, next) => {
+  try { await pool.query('UPDATE notifications SET read_at=NOW(3) WHERE user_id=? AND read_at IS NULL', [userId(res)]); res.status(204).end(); } catch (error) { next(error); }
+});
+app.post('/pokemart/v1/notifications/:id/read', authenticate, async (req, res, next) => {
+  try {
+    const id = userId(res); const notificationId = req.params.id;
+    if (typeof notificationId !== 'string' || !validUuid.test(notificationId)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]);
+    const [rows] = await pool.query('SELECT id FROM notifications WHERE id=? AND user_id=?', [notificationId, id]);
+    if (!(rows as Row[]).length) throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found');
+    await pool.query('UPDATE notifications SET read_at=COALESCE(read_at, NOW(3)) WHERE id=? AND user_id=?', [notificationId, id]);
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
 async function callPayment(topUpId: string, amount: number) {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 3000);
   try {
@@ -645,6 +677,8 @@ async function finalizeTopUp(topUpId: string, status: 'COMPLETED' | 'FAILED' | '
     if (topUp.status === 'COMPLETED' || topUp.status === 'FAILED') { await connection.commit(); return topUp; }
     await connection.query('UPDATE top_ups SET status=?, provider_payment_id=COALESCE(?, provider_payment_id), last_error_code=?, updated_at=NOW(3) WHERE top_up_id=?', [status, providerPaymentId ?? null, errorCode ?? null, topUpId]);
     if (status === 'COMPLETED') await connection.query('UPDATE user_wallet SET balance=balance+? WHERE user_id=?', [topUp.amount_baht, topUp.user_id]);
+    if (status === 'COMPLETED') await appendOutboxEvent(connection, { type: 'topup.completed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, amountBaht: Number(topUp.amount_baht) } });
+    if (status === 'FAILED') await appendOutboxEvent(connection, { type: 'topup.failed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, reason: errorCode ?? 'unknown' } });
     await connection.commit();
     const [updated] = await pool.query('SELECT * FROM top_ups WHERE top_up_id=?', [topUpId]); return (updated as Row[])[0];
   } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }

@@ -1,4 +1,8 @@
 import mysql, { Pool, RowDataPacket } from 'mysql2/promise';
+import { appendShipmentEvent } from './outbox.js';
+
+// A shipment status change and its outbox event commit together, or neither does (specs/13-notifications.md, section 3).
+type ShipmentEvent = { purchaseId: string; type: 'shipment.label_created' | 'shipment.delivered' | 'shipment.failed'; data: Record<string, unknown> };
 
 export interface ShippingWorkerOptions {
   pool?: Pool;
@@ -367,7 +371,7 @@ export class ShippingWorker {
 
       if (response.status === 202) {
         const data = (await response.json()) as { providerShipmentId: string; status: string; trackingNumber: string };
-        await this.pool.query(
+        await this.updateShipment(
           `UPDATE shipments
            SET processing_status = 'LABEL_CREATED',
                delivery_status = 'LABEL_CREATED',
@@ -379,7 +383,8 @@ export class ShippingWorker {
                last_error_message = NULL,
                updated_at = NOW(3)
            WHERE purchase_id = ?`,
-          [data.providerShipmentId, data.trackingNumber, currentAttempt, purchaseId]
+          [data.providerShipmentId, data.trackingNumber, currentAttempt, purchaseId],
+          { purchaseId, type: 'shipment.label_created', data: { trackingNumber: data.trackingNumber } }
         );
         this.log({ action: 'shipment_success', purchaseId, currentAttempt, latencyMs });
         return;
@@ -409,7 +414,7 @@ export class ShippingWorker {
       const isClientErrorNonRetryable = response.status >= 400 && response.status < 500 && response.status !== 429 && response.status !== 408;
       if (isClientErrorNonRetryable || currentAttempt >= this.maxAttempts) {
         // Exceeded attempts or non-retryable 4xx
-        await this.pool.query(
+        await this.updateShipment(
           `UPDATE shipments
            SET processing_status = 'FAILED',
                attempt_count = ?,
@@ -418,7 +423,8 @@ export class ShippingWorker {
                last_error_message = ?,
                updated_at = NOW(3)
            WHERE purchase_id = ?`,
-          [currentAttempt, `HTTP_${response.status}`, errorMsg, purchaseId]
+          [currentAttempt, `HTTP_${response.status}`, errorMsg, purchaseId],
+          { purchaseId, type: 'shipment.failed', data: { reason: `HTTP_${response.status}` } }
         );
         this.log({ severity: 'error', action: 'shipment_failed', purchaseId, currentAttempt, status: response.status, reason: errorMsg });
       } else {
@@ -445,7 +451,7 @@ export class ShippingWorker {
       const errorMsg = isTimeout ? 'Provider request timed out' : (err?.message ?? 'Network error');
 
       if (currentAttempt >= this.maxAttempts) {
-        await this.pool.query(
+        await this.updateShipment(
           `UPDATE shipments
            SET processing_status = 'FAILED',
                attempt_count = ?,
@@ -454,7 +460,8 @@ export class ShippingWorker {
                last_error_message = ?,
                updated_at = NOW(3)
            WHERE purchase_id = ?`,
-          [currentAttempt, errorCode, errorMsg, purchaseId]
+          [currentAttempt, errorCode, errorMsg, purchaseId],
+          { purchaseId, type: 'shipment.failed', data: { reason: errorCode } }
         );
       } else {
         // For ambiguous timeout, specification says persist UNKNOWN or schedule reconciliation / retry with same key
@@ -521,11 +528,13 @@ export class ShippingWorker {
           if (res.ok) {
             const data = (await res.json()) as { status: string };
             if (data.status && data.status !== item.delivery_status) {
-              await this.pool.query(
+              const terminal = data.status === 'DELIVERED' ? 'shipment.delivered' : data.status === 'DELIVERY_FAILED' ? 'shipment.failed' : null;
+              await this.updateShipment(
                 `UPDATE shipments
                  SET delivery_status = ?, updated_at = NOW(3)
                  WHERE purchase_id = ?`,
-                [data.status, item.purchase_id]
+                [data.status, item.purchase_id],
+                terminal ? { purchaseId: item.purchase_id, type: terminal, data: { deliveryStatus: data.status } } : undefined
               );
               updatedCount += 1;
               this.log({ action: 'delivery_status_synced', purchaseId: item.purchase_id, oldStatus: item.delivery_status, newStatus: data.status });
@@ -548,6 +557,21 @@ export class ShippingWorker {
       return 0;
     } finally {
       this.isSyncingStatus = false;
+    }
+  }
+
+  private async updateShipment(sql: string, params: unknown[], event?: ShipmentEvent): Promise<void> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.query(sql, params);
+      if (event) await appendShipmentEvent(connection, event.purchaseId, event.type, event.data);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
     }
   }
 

@@ -542,6 +542,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List the authenticated user's notifications (in-app inbox), newest first
+      security:
+        - bearerAuth: []
+      description: |
+        Each entry is one event that reached the inbox (order placed, shipment update, top-up result). `unreadCount` counts
+        entries with `readAt` = null across the whole inbox, not just this page. Only the caller's own entries are listed.
+        Errors: 400 `VALIDATION_ERROR` or `UNKNOWN_QUERY_PARAMETER`; 401; 500 `INTERNAL_ERROR`; 503 `DEPENDENCY_UNAVAILABLE`.
+      parameters:
+        - $ref: '#/components/parameters/XRequestIdRequest'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          $ref: '#/components/responses/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/notifications/{notificationId}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      security:
+        - bearerAuth: []
+      description: |
+        Idempotent: marking a read notification again returns 204 and does not change `readAt`.
+        Another user's notification id returns 404 `NOTIFICATION_NOT_FOUND`, the same as an unknown id.
+      parameters:
+        - $ref: '#/components/parameters/XRequestIdRequest'
+        - name: notificationId
+          in: path
+          required: true
+          description: The notification's id (not the event id).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Marked as read
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark every notification of the caller as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestIdRequest'
+      responses:
+        '204':
+          description: All marked as read
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -914,6 +983,45 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Purchase'
+    Notification:
+      type: object
+      required: [id, type, title, body, referenceId, createdAt, readAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [order.placed, shipment.label_created, shipment.delivered, shipment.failed, topup.completed, topup.failed]
+        title:
+          type: string
+        body:
+          type: string
+        referenceId:
+          type: string
+          format: uuid
+          description: The checkout, purchase or top-up the notification is about.
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+    NotificationPage:
+      type: object
+      required: [totalCount, unreadCount, page, items]
+      properties:
+        totalCount:
+          type: integer
+        unreadCount:
+          type: integer
+        page:
+          $ref: '#/components/schemas/Page'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
     Health:
       type: object
       required: [status]
@@ -1083,6 +1191,15 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/PurchasePage'
+    NotificationPage:
+      description: Notifications of the authenticated user
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NotificationPage'
     Error:
       description: Error envelope
       headers:

@@ -172,3 +172,15 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 014-notifications
+      author: pokemart
+      context: schema
+      comment: Notification lab - outbox_events, processed_events, notifications, notification_attempts (specs/13-notifications.md, migration 012)
+      changes:
+        - sqlFile:
+            path: ../migrations/012_create_notifications.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
