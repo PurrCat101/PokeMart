@@ -81,6 +81,19 @@ export default defineConfig({
       use: { baseURL: testConfig.bffBaseUrl },
     },
     {
+      // Notification lab: outbox, RabbitMQ, inbox and provider mock. Runs in whichever NOTIFY_MODE the stack uses.
+      name: 'notifications',
+      testMatch: ['notifications/api.spec.ts'],
+      dependencies: ['real-state-setup'],
+      use: { baseURL: testConfig.bffBaseUrl },
+    },
+    {
+      name: 'notifications-ui',
+      testMatch: ['notifications/ui.spec.ts'],
+      dependencies: ['real-state-setup'],
+      use: { baseURL: process.env.WEB_BASE_URL ?? 'http://localhost:4003' },
+    },
+    {
       // Metrics tests need only the services. Log and Grafana tests skip themselves unless `make observe` is running.
       name: 'observability',
       testMatch: ['observability/**/*.spec.ts'],

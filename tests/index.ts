@@ -21,6 +21,8 @@ export const testConfig = {
   kycBaseUrl: process.env.KYC_BASE_URL ?? 'http://localhost:4005',
   paymentMockBaseUrl: process.env.PAYMENT_MOCK_BASE_URL ?? 'http://localhost:4004',
   shippingMockBaseUrl: process.env.SHIPPING_MOCK_BASE_URL ?? 'http://localhost:4002',
+  notificationProviderBaseUrl: process.env.NOTIFICATION_PROVIDER_BASE_URL ?? 'http://localhost:4007',
+  containerEngine: process.env.CONTAINER_ENGINE ?? 'podman',
   grafanaBaseUrl: process.env.GRAFANA_BASE_URL ?? 'http://localhost:4300',
   auth: {
     email: process.env.AUTH_TEST_EMAIL ?? 'lab-user-001@example.test',
