@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-CAT-DETAIL-001 GET catalog detail returns an internal Pokémon listing', async ({ request, testEnvironment }) => {
   const response = await request.get(`/pokemart/v1/catalog/pokemon/${testEnvironment.pokemonId}`, {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-detail'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-detail'),
   });
   expect(response.status()).toBe(200);
   const body = await response.json();
@@ -23,7 +23,7 @@ test('INT-CAT-DETAIL-001 GET catalog detail returns an internal Pokémon listing
 test('INT-CAT-DETAIL-002 GET catalog detail distinguishes invalid IDs, missing Pokémon, and missing identity', async ({ request, testEnvironment }) => {
   const requestId = 'tc-pokeapi-detail-error';
   const invalid = await request.get('/pokemart/v1/catalog/pokemon/1.5', {
-    headers: internalHeaders(testEnvironment.userId, requestId),
+    headers: await internalHeaders(testEnvironment.userId, requestId),
   });
   await expectPublicError(invalid, {
     status: 400,
@@ -34,7 +34,7 @@ test('INT-CAT-DETAIL-002 GET catalog detail distinguishes invalid IDs, missing P
   });
 
   const missing = await request.get('/pokemart/v1/catalog/pokemon/99999', {
-    headers: internalHeaders(testEnvironment.userId, requestId),
+    headers: await internalHeaders(testEnvironment.userId, requestId),
   });
   await expectPublicError(missing, {
     status: 404,

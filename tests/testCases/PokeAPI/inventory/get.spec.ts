@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-INVENTORY-001 GET inventory returns internal item fields in stable order', async ({ request, testEnvironment }) => {
   const response = await request.get('/pokemart/v1/inventory', {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-inventory'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-inventory'),
   });
   expect(response.status()).toBe(200);
   const body = await response.json();
@@ -24,7 +24,7 @@ test('INT-INVENTORY-001 GET inventory returns internal item fields in stable ord
 test('INT-INVENTORY-002 GET inventory returns an empty list for an authenticated user without inventory', async ({ request }) => {
   const requestId = 'tc-pokeapi-inventory-empty';
   const emptyResponse = await request.get('/pokemart/v1/inventory', {
-    headers: internalHeaders('lab-empty-user-001', requestId),
+    headers: await internalHeaders('lab-empty-user-001', requestId),
   });
   expect(emptyResponse.status()).toBe(200);
   expect(await emptyResponse.json()).toEqual({ count: 0, results: [] });

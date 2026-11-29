@@ -83,7 +83,7 @@ The BFF and PokéMart API paths differ on purpose. The BFF is the public contrac
 
 The API verifies email/password against the `users` table, where passwords are stored as scrypt hashes. Login returns a one-hour HS256 JWT. The API verifies the token signature, issuer, audience, expiry, and active user record on every wallet, inventory, and purchase request, then uses the token subject as `user_id`. Catalog reads remain public. The BFF forwards `Authorization` and does not create or modify user identity. Client-supplied `X-User-Id` is ignored.
 
-This local learning flow does not include registration, password recovery, refresh/revocation, login rate limiting, or production secret management. Use TLS and configure a high-entropy `AUTH_JWT_SECRET` before exposing any deployment.
+This local learning flow does not include registration, password recovery, login rate limiting, or production secret management. The refresh token is an HttpOnly cookie set by the BFF (`14-auth-sessions.md`). Use TLS and configure a high-entropy `AUTH_JWT_SECRET` before exposing any deployment.
 
 The BFF owns the public response DTOs and maps internal service responses rather than returning them directly. **Every** public route has a mapper; none returns an internal payload as-is. The internal service contract remains independent.
 

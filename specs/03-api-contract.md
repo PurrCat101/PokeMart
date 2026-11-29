@@ -9,7 +9,7 @@ The formal contract is `specs/openapi.yaml`. This file describes behavior and ru
 - Errors use one envelope: `{ "error": { "code", "message", "requestId", "details" } }`. Codes are stable and machine-readable.
 - Unknown query parameters on GET endpoints return `400 UNKNOWN_QUERY_PARAMETER`.
 - Request bodies must be `application/json`; otherwise `415 UNSUPPORTED_MEDIA_TYPE`.
-- `POST /api/auth/login` verifies the seeded demo account and returns a one-hour HS256 bearer token. `GET /api/auth/me` returns the token's active user profile. No registration, password reset, refresh token, or production-grade rate limiting is included.
+- `POST /api/auth/login` verifies the seeded demo account and returns a one-hour HS256 bearer token. `GET /api/auth/me` returns the token's active user profile. Refresh (`POST /api/auth/refresh`) and logout (`POST /api/auth/logout`) are included; see `14-auth-sessions.md`. No registration, password reset, or production-grade rate limiting is included.
 - Catalog reads are public. Wallet, inventory, and purchase endpoints require `Authorization: Bearer <accessToken>`; the API derives `user_id` from the validated token and ignores client-supplied `X-User-Id`.
 
 ## Endpoints

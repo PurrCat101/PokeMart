@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-WALLET-001 GET wallet returns the identified user wallet', async ({ request, testEnvironment }) => {
   const response = await request.get('/pokemart/v1/wallet', {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-wallet'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-wallet'),
   });
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({
@@ -25,7 +25,7 @@ test('INT-WALLET-002 GET wallet requires authentication and reports users withou
   });
 
   const unknownUser = await request.get('/pokemart/v1/wallet', {
-    headers: internalHeaders('lab-empty-user-001', requestId),
+    headers: await internalHeaders('lab-empty-user-001', requestId),
   });
   await expectPublicError(unknownUser, {
     status: 404,

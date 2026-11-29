@@ -38,7 +38,7 @@ Learning goals:
 - A Makefile as the common entry point for frequently used development and test commands.
 
 ### Out of scope for the first iteration
-- Production-grade authentication/authorization, registration, password recovery, refresh/revocation, and login abuse controls.
+- Production-grade authentication/authorization, registration, password recovery, and login abuse controls. Refresh and revocation are implemented in `14-auth-sessions.md`.
 - Real-money transactions (the Payment Mock never contacts a real provider) or real Pokémon trading.
 - Live PokéAPI calls during ordinary test execution.
 - Kubernetes, cloud deployment, heavy load tests, or a full CI/CD pipeline.

@@ -2,6 +2,7 @@ import { expect, test } from '../../support/fixtures/kycFixtures';
 import { testConfig } from '../../index';
 import { kycUsers } from '../../support/data/kycUsers';
 import crypto from 'crypto';
+import type { APIRequestContext } from '@playwright/test';
 
 /**
  * TOKEN SECURITY TESTS
@@ -140,49 +141,39 @@ test.describe('TOKEN-002: JWT Signature Tampering Detection', () => {
 });
 
 test.describe('TOKEN-003: Token Reuse After Logout', () => {
-  test('token cannot be used after logout (stateless JWT limitation)', async ({ playwright }) => {
+  test('token is rejected immediately after logout (server-side session revocation)', async ({ playwright }) => {
     const user = kycUsers['none-pokemon'];
 
     const context = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl });
+    let authRequest: APIRequestContext | undefined;
     try {
-      // Login
+      // Login (the refresh cookie lands in this context's cookie jar)
       const login = await context.post('/api/auth/login', {
         data: { email: user.email, password: testConfig.auth.password },
       });
       expect(login.ok()).toBeTruthy();
       const { accessToken } = (await login.json()) as { accessToken: string };
 
-      // Use token successfully
-      const authContext = await playwright.request.newContext({
+      authRequest = await playwright.request.newContext({
         baseURL: testConfig.bffBaseUrl,
         extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
       });
+      expect((await authRequest.get('/api/account-info')).status()).toBe(200);
 
-      const beforeLogout = await authContext.get('/api/account-info');
-      expect(beforeLogout.status()).toBe(200);
+      // Logout ends the server session, so the same access token must fail before its exp
+      const logout = await context.post('/api/auth/logout', { data: {} });
+      expect(logout.status()).toBe(204);
 
-      // Logout clears client-side token storage
-      // But since JWT is stateless, the token itself is still valid server-side
-      // This is a known limitation of JWT. To fix it would require:
-      // - Token blacklist/revocation list
-      // - Short-lived tokens + refresh tokens
-      // - User version numbers in payload
-
-      // For now, document this limitation and verify token TTL is short
-      const payload = JSON.parse(
-        Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8'),
-      ) as any;
-      const expiresInSeconds = payload.exp - payload.iat;
-      expect(expiresInSeconds).toBeLessThanOrEqual(3600); // Max 1 hour
-      // Ideally should be 15-30 minutes for security
-
-      await authContext.dispose();
+      const afterLogout = await authRequest.get('/api/account-info');
+      expect(afterLogout.status()).toBe(401);
+      expect((await afterLogout.json()).error.code).toBe('UNAUTHORIZED');
     } finally {
+      await authRequest?.dispose();
       await context.dispose();
     }
   });
 
-  test('token expires after configured TTL (default 1 hour)', async ({ playwright, kycAdmin }) => {
+  test('access token expires after its configured TTL (15 minutes)', async ({ playwright, kycAdmin }) => {
     const user = kycUsers['none-pokemon'];
 
     const context = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl });
@@ -201,7 +192,7 @@ test.describe('TOKEN-003: Token Reuse After Logout', () => {
       expect(payload.iat).toBeDefined();
 
       const ttlSeconds = payload.exp - payload.iat;
-      expect(ttlSeconds).toBe(3600); // Per pokemart-api: accessTokenLifetimeSeconds = 60 * 60
+      expect(ttlSeconds).toBe(900); // Per pokemart-api: ACCESS_TOKEN_TTL_SECONDS default = 15 * 60
 
       // Verify token is valid now
       const authContext = await playwright.request.newContext({

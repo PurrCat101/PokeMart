@@ -27,7 +27,9 @@ test('UI-SESS-001 a service outage while checking the saved sign-in shows a noti
   await expect(banner).toBeVisible();
   await expect(banner.getByTestId('error-reference')).toHaveText('ui-sess-001');
   await expect(page.getByTestId('purchases-auth-required')).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('pokemart_token'))).not.toBeNull();
+  // The saved sign-in is the HttpOnly refresh cookie (specs/14-auth-sessions.md); no token is kept in localStorage.
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'pokemart_rt' && cookie.httpOnly)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('pokemart_token'))).toBeNull();
 
   // The service comes back: Try again restores the session.
   await page.unroute('**/api/account-info');

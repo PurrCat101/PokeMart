@@ -98,29 +98,69 @@ function userMessage(code: string, fallback: string): string {
   return messages[code] ?? fallback;
 }
 
-function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("pokemart_token");
+// The access token lives only in memory (specs/14-auth-sessions.md, section 6). The refresh token is an HttpOnly cookie
+// that only /api/auth/* routes can use, so a page reload restores the session through refreshSession().
+let accessToken: string | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+const authChannel: BroadcastChannel | null = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("pokemart-auth")
+  : null;
+
+// Older builds kept the token in localStorage. Remove it so it cannot be read by script.
+if (typeof window !== "undefined") {
+  try { localStorage.removeItem("pokemart_token"); } catch { /* storage unavailable */ }
 }
 
-export function hasStoredToken(): boolean {
-  return getStoredToken() !== null;
-}
-
-export function saveToken(token: string): void {
-  if (typeof window !== "undefined") {
-    localStorage.setItem("pokemart_token", token);
-  }
+export function hasAccessToken(): boolean {
+  return accessToken !== null;
 }
 
 export function clearToken(): void {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem("pokemart_token");
-  }
+  accessToken = null;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
+/** Trades the refresh cookie for a new access token. Concurrent callers share one request. */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch("/api/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Request-Id": crypto.randomUUID() },
+          body: "{}",
+        });
+        if (!response.ok) {
+          accessToken = null;
+          return false;
+        }
+        const data = (await response.json()) as { accessToken: string };
+        accessToken = data.accessToken;
+        return true;
+      } catch {
+        // Network failure: keep what we have; the caller decides what to show.
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+/** Calls onSignedOut when another tab of this browser signs out. Returns an unsubscribe function. */
+export function onSignedOutElsewhere(onSignedOut: () => void): () => void {
+  if (!authChannel) return () => {};
+  const listener = (event: MessageEvent) => {
+    if (event.data === "signed-out") {
+      accessToken = null;
+      onSignedOut();
+    }
+  };
+  authChannel.addEventListener("message", listener);
+  return () => authChannel.removeEventListener("message", listener);
+}
+
+async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const requestId = crypto.randomUUID();
 
   const headers: Record<string, string> = {
@@ -128,8 +168,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(options.headers as Record<string, string>),
   };
 
-  if (token && !headers["Authorization"]) {
-    headers["Authorization"] = `Bearer ${token}`;
+  if (accessToken && !headers["Authorization"]) {
+    headers["Authorization"] = `Bearer ${accessToken}`;
   }
 
   if (options.body && !headers["Content-Type"]) {
@@ -146,6 +186,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // Offline, DNS failure or the browser blocked the call. The request never reached the BFF,
     // so there is no log line to look up and no reference to show.
     throw new ApiError(0, "NETWORK_ERROR", userMessage("NETWORK_ERROR", ""), undefined, [], true);
+  }
+
+  // An expired access token is renewed once, then the original call is retried with the new token.
+  if (response.status === 401 && mayRefresh && !path.startsWith("/api/auth/")) {
+    if (await refreshSession()) return request<T>(path, options, false);
   }
 
   const resRequestId = response.headers.get("x-request-id") || requestId;
@@ -191,7 +236,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(credentials),
     });
-    saveToken(data.accessToken);
+    accessToken = data.accessToken;
     return data;
   },
 
@@ -231,8 +276,20 @@ export const api = {
     return request<KycStatus>("/api/kyc/submissions", { method: "POST", body: JSON.stringify(submission) });
   },
 
-  logout(): void {
-    clearToken();
+  /** Ends the server-side session (the refresh cookie is cleared by the BFF), then tells other tabs to sign out. */
+  async logout(): Promise<void> {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Request-Id": crypto.randomUUID() },
+        body: "{}",
+        keepalive: true,
+      });
+    } catch {
+      // If the call never arrives, the server session still ends at its idle timeout. Local state is cleared below regardless.
+    }
+    accessToken = null;
+    authChannel?.postMessage("signed-out");
   },
 
   // Catalog

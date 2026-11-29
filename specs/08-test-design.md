@@ -148,7 +148,7 @@ The OpenAPI documents now enumerate error codes by operation, require and define
 2. **Public BFF wallet `USER_NOT_FOUND` is fixture-only.** Internal API tests exercise this error with a non-existent user, but the configured public BFF identity has a wallet.
 3. **Internal database fault modes remain untested.** MySQL outage, schema-uninitialized readiness (`/ready` 503), and unexpected service exception (`500 INTERNAL_ERROR`) require an isolated fault-injection profile.
 4. **No shared-service shutdown is performed for fault tests.** Tests must not stop the API container when using a shared environment; add test-only fault injection or a dedicated isolated stack before claiming fault-path coverage.
-5. **Authentication is lab-grade only.** JWTs protect user-owned endpoints, but production still needs secret management, TLS, rate limiting, and refresh/revocation. Keep the internal API private.
+5. **Authentication is lab-grade only.** JWTs protect user-owned endpoints, but production still needs secret management, TLS, and rate limiting. Refresh and revocation are covered by AUTH-RF tests (`14-auth-sessions.md`). Keep the internal API private.
 
 ### Coverage summary
 

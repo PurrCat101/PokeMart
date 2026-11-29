@@ -9,7 +9,7 @@ test('AUTH-001 valid credentials return a bearer token that identifies the user'
   const loginBody = await login.json();
   expect(loginBody).toMatchObject({
     tokenType: 'Bearer',
-    expiresIn: 3600,
+    expiresIn: 900, // access token lifetime (specs/14-auth-sessions.md, section 2)
     user: {
       userId: 'lab-user-001',
       email: testConfig.auth.email,

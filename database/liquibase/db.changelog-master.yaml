@@ -208,3 +208,27 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 017-auth-sessions
+      author: pokemart
+      context: schema
+      comment: Login sessions and rotating refresh tokens (specs/14-auth-sessions.md, migration 015)
+      changes:
+        - sqlFile:
+            path: ../migrations/015_auth_sessions.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
+
+  - changeSet:
+      id: 018-auth-sessions-user-cascade
+      author: pokemart
+      context: schema
+      comment: Deleting a user removes its auth sessions (specs/14-auth-sessions.md, migration 016)
+      changes:
+        - sqlFile:
+            path: ../migrations/016_auth_sessions_user_cascade.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;

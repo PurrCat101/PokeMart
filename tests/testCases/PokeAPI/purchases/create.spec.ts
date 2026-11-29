@@ -28,7 +28,7 @@ test('INT-PURCHASE-CREATE-001 POST purchase commits once, exposes service DTO, a
 
     const response = await request.post('/pokemart/v1/purchases', {
       data: { purchaseId, pokemonId: testEnvironment.pokemonId, quantity: 1 },
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     expect(response.status()).toBe(201);
     expect(response.headers()['x-request-id']).toBe(requestId);
@@ -46,14 +46,14 @@ test('INT-PURCHASE-CREATE-001 POST purchase commits once, exposes service DTO, a
     expect(await response.json()).toEqual(expectedPurchase);
 
     const detailResponse = await request.get(`/pokemart/v1/purchases/${purchaseId}`, {
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     expect(detailResponse.status()).toBe(200);
     const createdBody = await response.json();
     expect(await detailResponse.json()).toEqual(createdBody);
 
     const otherUserResponse = await request.get(`/pokemart/v1/purchases/${purchaseId}`, {
-      headers: internalHeaders('lab-empty-user-001', requestId),
+      headers: await internalHeaders('lab-empty-user-001', requestId),
     });
     await expectPublicError(otherUserResponse, {
       status: 404,
@@ -65,7 +65,7 @@ test('INT-PURCHASE-CREATE-001 POST purchase commits once, exposes service DTO, a
 
     const duplicateResponse = await request.post('/pokemart/v1/purchases', {
       data: { purchaseId, pokemonId: testEnvironment.pokemonId, quantity: 2 },
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     await expectPublicError(duplicateResponse, {
       status: 409,
@@ -110,7 +110,7 @@ test('INT-PURCHASE-CREATE-002 POST purchase rejects invalid payloads and media t
       const before = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);
       const response = await request.post('/pokemart/v1/purchases', {
         data: scenario.body,
-        headers: internalHeaders(testEnvironment.userId, requestId),
+        headers: await internalHeaders(testEnvironment.userId, requestId),
       });
       await expectPublicError(response, {
         status: 400,
@@ -125,7 +125,7 @@ test('INT-PURCHASE-CREATE-002 POST purchase rejects invalid payloads and media t
 
     const malformedJson = await request.post('/pokemart/v1/purchases', {
       data: Buffer.from('{"purchaseId":'),
-      headers: { ...internalHeaders(testEnvironment.userId, requestId), 'Content-Type': 'application/json' },
+      headers: { ...await internalHeaders(testEnvironment.userId, requestId), 'Content-Type': 'application/json' },
     });
     await expectPublicError(malformedJson, {
       status: 400,
@@ -137,7 +137,7 @@ test('INT-PURCHASE-CREATE-002 POST purchase rejects invalid payloads and media t
 
     const unsupportedType = await request.post('/pokemart/v1/purchases', {
       data: 'not-json',
-      headers: { ...internalHeaders(testEnvironment.userId, requestId), 'Content-Type': 'text/plain' },
+      headers: { ...await internalHeaders(testEnvironment.userId, requestId), 'Content-Type': 'text/plain' },
     });
     await expectPublicError(unsupportedType, {
       status: 415,
@@ -201,7 +201,7 @@ test('INT-PURCHASE-CREATE-003 POST purchase returns documented business errors w
       const requestId = `tc-pokeapi-business-${scenario.code}`;
       const response = await request.post('/pokemart/v1/purchases', {
         data: { purchaseId, pokemonId: scenario.pokemonId, quantity: scenario.quantity ?? 1 },
-        headers: internalHeaders(testEnvironment.userId, requestId),
+        headers: await internalHeaders(testEnvironment.userId, requestId),
       });
       await expectPublicError(response, {
         status: scenario.status,

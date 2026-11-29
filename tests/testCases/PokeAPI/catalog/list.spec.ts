@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-CAT-LIST-001 GET catalog returns the internal paginated DTO and stable order', async ({ request, testEnvironment }) => {
   const response = await request.get('/pokemart/v1/catalog/pokemon', {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-catalog'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-catalog'),
   });
   expect(response.status()).toBe(200);
   const body = await response.json();
@@ -30,7 +30,7 @@ test('INT-CAT-LIST-001 GET catalog returns the internal paginated DTO and stable
 test('INT-CAT-LIST-002 GET catalog supports pagination boundaries and empty pages', async ({ request, testEnvironment }) => {
   for (const limit of [1, 100]) {
     const response = await request.get(`/pokemart/v1/catalog/pokemon?limit=${limit}&offset=0`, {
-      headers: internalHeaders(testEnvironment.userId),
+      headers: await internalHeaders(testEnvironment.userId),
     });
     expect(response.status()).toBe(200);
     const body = await response.json();
@@ -39,7 +39,7 @@ test('INT-CAT-LIST-002 GET catalog supports pagination boundaries and empty page
   }
 
   const emptyResponse = await request.get('/pokemart/v1/catalog/pokemon?limit=2&offset=5000', {
-    headers: internalHeaders(testEnvironment.userId),
+    headers: await internalHeaders(testEnvironment.userId),
   });
   expect(emptyResponse.status()).toBe(200);
   expect(await emptyResponse.json()).toEqual({ count: 1025, limit: 2, offset: 5000, results: [] });
@@ -54,7 +54,7 @@ test('INT-CAT-LIST-003 GET catalog rejects invalid and unknown query parameters'
     { query: 'unexpected=true', code: 'UNKNOWN_QUERY_PARAMETER', details: [{ field: 'unexpected', message: 'is not supported' }] },
   ]) {
     const response = await request.get(`/pokemart/v1/catalog/pokemon?${scenario.query}`, {
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     await expectPublicError(response, {
       status: 400,

@@ -45,7 +45,7 @@ Requirements:
 - The seed creates a local demo profile and scrypt password hash; it must never store plaintext credentials.
 - The demo login issues a one-hour HS256 JWT. The API validates JWTs for wallet, inventory, and purchase resources; catalog reads remain public.
 - Configure `AUTH_JWT_SECRET` outside the local lab with at least 32 random bytes. Never use the Compose development fallback in a deployed environment.
-- Authentication is a local learning flow only: no public sign-up, password reset, refresh token, or production-grade abuse controls.
+- Authentication is a local learning flow: no public sign-up, password reset, or production-grade abuse controls. Sessions and rotating refresh tokens are in `auth_sessions` and `auth_refresh_tokens` (migration 015, see `14-auth-sessions.md`).
 - Existing volumes backfill user profiles before adding foreign keys; imported profiles have no login password until credentials are provisioned.
 - Use a dedicated development/test database and non-production credentials.
 - Seed data is deterministic and documented.

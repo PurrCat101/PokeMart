@@ -83,7 +83,7 @@ Support finds the request in Grafana by pasting the reference into the *Request 
 ## 6. Limitations
 
 - Authentication is for the local lab only. A browser-stored bearer token is accessible to JavaScript and is not a production session design.
-- The demo does not implement registration, password recovery, refresh/revocation, or production abuse controls.
+- The demo does not implement registration, password recovery, or production abuse controls. Session restore and cross-tab sign-out are described in `14-auth-sessions.md`, section 6.
 - The frontend is not a Docker Compose service. Start it using the npm workspace scripts.
 - Playwright suites documented in this repository exercise API and service behavior; they are not a substitute for dedicated browser UI coverage.
 

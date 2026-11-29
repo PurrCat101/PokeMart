@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, clearToken, errorReference, hasStoredToken } from "../lib/api";
+import { api, ApiError, clearToken, errorReference, hasAccessToken, onSignedOutElsewhere, refreshSession } from "../lib/api";
 import { PurchaseAttempts } from "../lib/purchase-attempts";
 import { lineKey, lineMaxQuantity, lineRequiredKyc, normalizeCart, verificationNameTh } from "../lib/cart";
 import type { AuthUser, CartItem, CheckoutFailure, CheckoutLineRequest, CheckoutReceipt, KycStatus, WalletData } from "../types/api";
@@ -103,13 +103,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const syncSession = useCallback(async () => {
     try {
+      // No access token in memory (fresh page load): try to restore the session from the refresh cookie first.
+      if (!hasAccessToken() && !(await refreshSession())) {
+        throw new ApiError(401, "UNAUTHORIZED", "Please sign in to continue.", undefined, [], false);
+      }
       const account = await api.getAccountInfo();
       setUser(account.user);
       setWallet(account.wallet);
       setKyc(account.kyc);
       setSessionError(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status !== 401 && hasStoredToken()) {
+      if (err instanceof ApiError && err.status !== 401 && hasAccessToken()) {
         // The service is unavailable, so we do not know whether the saved sign-in is still good.
         // Keep whatever we already show; do not pretend the user signed out.
         setSessionError({ reference: err.reference });
@@ -130,6 +134,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- session check on mount; sets its own ready flag
     void syncSession();
   }, [syncSession]);
+
+  // Another tab signed out: drop the signed-in state here too.
+  useEffect(() => onSignedOutElsewhere(() => {
+    setUser(null);
+    setWallet(null);
+    setKyc(null);
+    setSessionError(null);
+  }), []);
 
   const lineName = (line: CartItem) => (line.kind === "pokemon" ? line.item.pokemon.name : line.item.name.replaceAll("-", " "));
 
@@ -196,7 +208,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = () => {
-    api.logout();
+    void api.logout();
     purchaseAttempts.current.clear();
     setUser(null);
     setWallet(null);

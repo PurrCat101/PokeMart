@@ -27,7 +27,7 @@ paths:
       tags: [Authentication]
       summary: Sign in with email and password
       description: |
-        Returns a one-hour bearer token for the seeded local demo account or another provisioned user.
+        Returns a 15-minute bearer token for the seeded local demo account or another provisioned user, and sets the HttpOnly pokemart_rt refresh cookie. Renew with /api/auth/refresh; end with /api/auth/logout.
         Invalid credentials are reported generically. Registration and password reset are not provided.
       parameters:
         - $ref: '#/components/parameters/XRequestIdRequest'
@@ -52,6 +52,55 @@ paths:
         '401':
           $ref: '#/components/responses/InvalidCredentials'
         '415':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Renew the access token with the refresh cookie
+      description: |
+        Reads the HttpOnly pokemart_rt cookie and rotates it. Returns a new 15-minute access token. Reusing a rotated cookie outside a 10 second grace window ends the session. The session ends after 30 minutes without refresh (idle timeout) and at most 8 hours after login.
+      security:
+        - refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestIdRequest'
+      responses:
+        '200':
+          description: Session renewed. A new refresh cookie is set, except for a second tab inside the grace window, which gets an access token only.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Set-Cookie:
+              description: pokemart_rt, HttpOnly, SameSite=Strict, Path=/api/auth.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/auth/logout:
+    post:
+      tags: [Authentication]
+      summary: End the session and clear the refresh cookie
+      description: Always returns 204, even when no session exists, so the endpoint does not reveal whether a cookie was valid.
+      parameters:
+        - $ref: '#/components/parameters/XRequestIdRequest'
+      responses:
+        '204':
+          description: Logged out. The refresh cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: pokemart_rt with Max-Age=0.
+              schema:
+                type: string
+        '403':
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
@@ -661,6 +710,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: pokemart_rt
   headers:
     XRequestId:
       description: Correlation ID present on every response.
@@ -818,9 +871,22 @@ components:
           enum: [Bearer]
         expiresIn:
           type: integer
-          example: 3600
+          example: 900
         user:
           $ref: '#/components/schemas/UserProfile'
+    RefreshResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+          description: New short-lived HS256 JWT access token (same session as before).
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          example: 900
     CurrentUser:
       type: object
       required: [user]

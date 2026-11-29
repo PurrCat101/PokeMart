@@ -53,6 +53,63 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/InternalError'
+  /pokemart/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshSession
+      summary: Rotate a refresh token and return a new access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Session renewed. refreshToken is null for a second request inside the grace window.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /pokemart/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke the session that owns a refresh token (always 204)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: Logged out, or the token was unknown or already revoked.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /pokemart/v1/auth/logout-all:
+    post:
+      tags: [Authentication]
+      operationId: logoutAll
+      summary: Revoke every session of the bearer token's user (internal only)
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: All sessions of the user are revoked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /pokemart/v1/auth/me:
     get:
       tags: [Authentication]
@@ -678,21 +735,49 @@ components:
 
     LoginResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn, user]
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
       additionalProperties: false
       properties:
         accessToken:
           type: string
-          description: Short-lived HS256 JWT access token.
+          description: Short-lived HS256 JWT access token (15 minutes, carries the session id in sid).
+        refreshToken:
+          type: string
+          description: Opaque refresh token. The BFF moves it into the HttpOnly cookie and never returns it to the browser.
         tokenType:
           type: string
           enum: [Bearer]
         expiresIn:
           type: integer
-          example: 3600
+          example: 900
         user:
           $ref: '#/components/schemas/UserProfile'
 
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          minLength: 20
+          maxLength: 256
+    RefreshResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn]
+      additionalProperties: false
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: [string, 'null']
+          description: The successor token, or null inside the grace window.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          example: 900
     CurrentUser:
       type: object
       required: [user]

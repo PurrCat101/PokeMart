@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-PURCHASE-LIST-001 GET purchase history returns paginated internal records', async ({ request, testEnvironment }) => {
   const response = await request.get('/pokemart/v1/purchases?limit=2&offset=0', {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-purchase-list'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-purchase-list'),
   });
   expect(response.status()).toBe(200);
   const body = await response.json();
@@ -37,7 +37,7 @@ test('INT-PURCHASE-LIST-002 GET purchase history validates pagination, unknown q
     { query: 'unexpected=true', code: 'UNKNOWN_QUERY_PARAMETER', details: [{ field: 'unexpected', message: 'is not supported' }] },
   ]) {
     const response = await request.get(`/pokemart/v1/purchases?${scenario.query}`, {
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     await expectPublicError(response, {
       status: 400,

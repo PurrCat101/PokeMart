@@ -4,7 +4,7 @@ import { internalHeaders } from '../support';
 
 test('INT-AUTH-001 current-user endpoint accepts a signed access token', async ({ request, testEnvironment }) => {
   const response = await request.get('/pokemart/v1/auth/me', {
-    headers: internalHeaders(testEnvironment.userId, 'tc-pokeapi-auth-me'),
+    headers: await internalHeaders(testEnvironment.userId, 'tc-pokeapi-auth-me'),
   });
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({

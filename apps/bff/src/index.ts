@@ -14,7 +14,7 @@ const serviceName = 'bff';
 installLogShipper(serviceName);
 const validRequestId = /^[A-Za-z0-9_-]{1,64}$/;
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const knownCodes = new Set(['VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
+const knownCodes = new Set(['VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
 const swaggerOrigins = new Set(['http://localhost:8081', 'http://127.0.0.1:8081']);
 
 function log(fields: Record<string, unknown>) { console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: serviceName, environment: process.env.NODE_ENV ?? 'development', ...fields })); }
@@ -66,6 +66,42 @@ function mapLogin(value: unknown) {
     throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid login response');
   }
   return { accessToken: result.accessToken, tokenType: result.tokenType, expiresIn: result.expiresIn, user };
+}
+// Refresh/rotate responses: the access token is always present; refreshToken is null for a grace-window answer (the cookie already holds the successor).
+function mapRefresh(value: unknown) {
+  const result = asRecord(value);
+  if (typeof result.accessToken !== 'string' || result.tokenType !== 'Bearer' || typeof result.expiresIn !== 'number') {
+    throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid refresh response');
+  }
+  return { accessToken: result.accessToken, tokenType: result.tokenType, expiresIn: result.expiresIn };
+}
+
+// Refresh token cookie (specs/14-auth-sessions.md, section 5). The browser never reads it; only these routes do.
+const refreshCookieName = 'pokemart_rt';
+const refreshCookieSecure = process.env.AUTH_COOKIE_SECURE === 'true';
+const sessionMaxAgeSeconds = Number(process.env.SESSION_MAX_AGE_SECONDS ?? 8 * 60 * 60);
+const allowedAuthOrigins = new Set((process.env.AUTH_ALLOWED_ORIGINS ?? 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:4003,http://127.0.0.1:4003,http://localhost:4001,http://127.0.0.1:4001').split(',').map((origin) => origin.trim()).filter(Boolean));
+function readCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.header('cookie') ?? '').split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return rest.join('=') || undefined;
+  }
+  return undefined;
+}
+function cookieAttributes(maxAge: number): string {
+  return ['Path=/api/auth', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(refreshCookieSecure ? ['Secure'] : [])].join('; ');
+}
+function setRefreshCookie(res: ExpressResponse, value: unknown): void {
+  if (typeof value !== 'string' || value.length < 20 || value.length > 256) throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid session response');
+  res.append('Set-Cookie', `${refreshCookieName}=${value}; ${cookieAttributes(sessionMaxAgeSeconds)}`);
+}
+function clearRefreshCookie(res: ExpressResponse): void {
+  res.append('Set-Cookie', `${refreshCookieName}=; ${cookieAttributes(0)}`);
+}
+// Browsers send Origin on cross-site and same-origin POSTs. A present Origin that is not allowed is rejected; a missing one (non-browser client) is allowed.
+function requireAllowedOrigin(req: Request): void {
+  const origin = req.header('origin');
+  if (origin && !allowedAuthOrigins.has(origin)) throw new AppError(403, 'FORBIDDEN_ORIGIN', 'Request origin is not allowed');
 }
 function mapKyc(value: unknown) {
   const kyc = asRecord(value);
@@ -355,7 +391,7 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use((req, _res, next) => req.method === 'POST' && ['/api/auth/login', '/api/purchases', '/api/checkouts', '/api/wallet/top-ups', '/api/wallet/payment-methods', '/api/kyc/submissions'].includes(req.path) && !req.is('application/json') ? next(new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json')) : next());
+app.use((req, _res, next) => req.method === 'POST' && ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout', '/api/purchases', '/api/checkouts', '/api/wallet/top-ups', '/api/wallet/payment-methods', '/api/kyc/submissions'].includes(req.path) && !req.is('application/json') ? next(new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json')) : next());
 app.use(express.json({ strict: false }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -367,7 +403,44 @@ app.get('/metrics', async (_req, res) => {
 app.get('/ready', async (req, res, next) => {
   try { const result = await callUpstream(req, '/ready'); if (result.status !== 200) return res.status(503).json({ status: 'not_ready', checks: { pokemartApi: 'unavailable' } }); return res.json({ status: 'ready', checks: { pokemartApi: 'ok' } }); } catch (error) { next(error); }
 });
-app.post('/api/auth/login', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/auth/login', 'POST', req.body, mapLogin); } catch (error) { next(error); } });
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    await relay(req, res, '/pokemart/v1/auth/login', 'POST', req.body, (payload) => {
+      const mapped = mapLogin(payload);
+      setRefreshCookie(res, asRecord(payload).refreshToken);
+      return mapped;
+    });
+  } catch (error) { next(error); }
+});
+app.post('/api/auth/refresh', async (req, res, next) => {
+  try {
+    requireAllowedOrigin(req);
+    const token = readCookie(req, refreshCookieName);
+    if (!token) throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'The refresh token is not valid. Sign in again.');
+    await relay(req, res, '/pokemart/v1/auth/refresh', 'POST', { refreshToken: token }, (payload) => {
+      const mapped = mapRefresh(payload);
+      const body = asRecord(payload);
+      if (typeof body.refreshToken === 'string') setRefreshCookie(res, body.refreshToken); // null on a grace-window answer: keep the cookie as it is
+      return mapped;
+    });
+  } catch (error) {
+    if (error instanceof AppError && error.status === 401) clearRefreshCookie(res);
+    next(error);
+  }
+});
+app.post('/api/auth/logout', async (req, res, next) => {
+  try {
+    requireAllowedOrigin(req);
+    const token = readCookie(req, refreshCookieName);
+    if (token) {
+      // Logout always ends with 204 and a cleared cookie, even if the API cannot be reached: the cookie is the client's session.
+      try { await callUpstream(req, '/pokemart/v1/auth/logout', 'POST', { refreshToken: token }); }
+      catch { log({ severity: 'warn', event: 'logout_upstream_failed', requestId: resRequestId(req) }); }
+    }
+    clearRefreshCookie(res);
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
 app.get('/api/auth/me', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/auth/me', 'GET', undefined, (payload) => ({ user: mapAuthUser(asRecord(payload).user) })); } catch (error) { next(error); } });
 app.get('/api/account-info', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/account-info', 'GET', undefined, mapAccountInfo); } catch (error) { next(error); } });
 app.get('/api/pokemon', async (req, res, next) => { try { const { limit, offset } = pageParams(req, ['q', 'type', 'inStock']); const filters = new URLSearchParams(); for (const field of ['q', 'type', 'inStock']) if (typeof req.query[field] === 'string') filters.set(field, req.query[field] as string); await relay(req, res, `/pokemart/v1/catalog/pokemon?limit=${limit}&offset=${offset}${filters.size ? `&${filters}` : ''}`, 'GET', undefined, mapCatalog); } catch (error) { next(error); } });

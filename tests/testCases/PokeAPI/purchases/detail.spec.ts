@@ -5,7 +5,7 @@ import { internalHeaders } from '../support';
 test('INT-PURCHASE-DETAIL-001 GET purchase detail distinguishes invalid and absent IDs', async ({ request, testEnvironment }) => {
   const requestId = 'tc-pokeapi-purchase-detail';
   const malformed = await request.get('/pokemart/v1/purchases/not-a-uuid', {
-    headers: internalHeaders(testEnvironment.userId, requestId),
+    headers: await internalHeaders(testEnvironment.userId, requestId),
   });
   await expectPublicError(malformed, {
     status: 400,
@@ -16,7 +16,7 @@ test('INT-PURCHASE-DETAIL-001 GET purchase detail distinguishes invalid and abse
   });
 
   const missing = await request.get('/pokemart/v1/purchases/00000000-0000-4000-8000-000000000099', {
-    headers: internalHeaders(testEnvironment.userId, requestId),
+    headers: await internalHeaders(testEnvironment.userId, requestId),
   });
   await expectPublicError(missing, {
     status: 404,

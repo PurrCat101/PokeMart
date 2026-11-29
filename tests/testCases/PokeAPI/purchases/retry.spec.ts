@@ -21,7 +21,7 @@ test('INT-PURCHASE-RETRY-001 POST failed purchase can retry the same ID after fu
     const body = { purchaseId, pokemonId: testEnvironment.pokemonId, quantity: 1 };
     const failed = await request.post('/pokemart/v1/purchases', {
       data: body,
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     await expectPublicError(failed, {
       status: 422,
@@ -36,7 +36,7 @@ test('INT-PURCHASE-RETRY-001 POST failed purchase can retry the same ID after fu
     await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
     const retried = await request.post('/pokemart/v1/purchases', {
       data: body,
-      headers: internalHeaders(testEnvironment.userId, requestId),
+      headers: await internalHeaders(testEnvironment.userId, requestId),
     });
     expect(retried.status()).toBe(201);
     expect((await retried.json()).id).toBe(purchaseId);

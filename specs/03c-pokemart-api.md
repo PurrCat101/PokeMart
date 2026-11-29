@@ -16,7 +16,7 @@ Catalog reads are public. `POST /pokemart/v1/auth/login` verifies a user's email
 
 The API validates the signature, algorithm, issuer, audience, issue/expiry times, and the active user row on every protected request. It takes `user_id` from the verified JWT `sub` claim; it does not trust `X-User-Id`. Missing, malformed, expired, invalid, or inactive-user tokens return `401 UNAUTHORIZED`. Incorrect login credentials return the generic `401 INVALID_CREDENTIALS`.
 
-The BFF forwards tokens unchanged. The internal API is still intended to remain private to the trusted service network; production deployment also needs service-to-service restrictions, TLS, secret management, login rate limiting, and token revocation/refresh design.
+The BFF forwards tokens unchanged. The internal API is still intended to remain private to the trusted service network; production deployment also needs service-to-service restrictions, TLS, secret management, and login rate limiting. Refresh and revocation are implemented (`14-auth-sessions.md`).
 
 ## 3. Endpoints
 
