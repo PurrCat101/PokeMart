@@ -22,6 +22,11 @@ The provider is not real money and does not contact Stripe. Stripe's model is us
 | Wallet credit | Happens only when the local top-up row moves to `COMPLETED`, in the same database transaction. |
 | HTTP location | The provider call happens outside any database transaction, as with shipping. |
 | Public header | Public top-up uses `topUpId` in the JSON body, like `purchaseId`. The `Idempotency-Key` header exists only on the provider call. |
+| Card data | The full card number is sent to the provider once and is not stored by PokéMart. PokéMart keeps only the provider's id, brand, last4 and expiry, and only for a card the trainer chose to save. |
+| Payment source | A top-up is paid with a saved card (`paymentMethodId`) or with a new card sent with the top-up (`card`). A new card is saved only when `card.save` is `true`; it defaults to `false` in the UI. |
+| Duplicate cards | Saving a card the same user already has (same brand, last4 and expiry) returns the existing card, not a second row. |
+| Expiry | Checked on the server before tokenization (`PAYMENT_METHOD_EXPIRED`) and again in the UI. |
+| OTP attempts | Not modelled by PokéMart. Attempt limits and lockout belong to the bank or payment gateway. The lab's fixed code is a stand-in in the UI only. |
 
 ## 3. Flow
 
@@ -81,7 +86,8 @@ Base path: `/v1`. The mock is an Express service in Docker Compose, separate fro
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/v1/payment_intents` | Create and confirm a charge. Requires `Idempotency-Key`. |
+| `POST` | `/v1/payment_methods` | Save a card. Checks the number and returns an id, brand and last4. The full number is not returned or stored by PokéMart. |
+| `POST` | `/v1/payment_intents` | Create and confirm a charge. Requires `Idempotency-Key`. Takes an optional `payment_method` id. |
 | `GET` | `/v1/payment_intents/{id}` | Read the current status of a charge. |
 | `GET` | `/health` | Liveness. |
 | `PUT` | `/__test/faults` | Test-only. Sets the next fault for a given `topUpId`. Not exposed through the BFF. |
@@ -101,6 +107,26 @@ Responses:
 - `400` with `{ "error": { "type": "idempotency_error", "code": "key_reused_with_different_params" } }` if the key is reused with a different body.
 - `402` with `{ "error": { "type": "card_error", "code": "card_declined" } }` for a declined charge. The intent is stored as `canceled`.
 - `500` or a timeout when a fault is set (test only).
+
+### Saved cards and lab test cards
+
+`POST /v1/payment_methods` takes `{ "number", "exp_month", "exp_year" }` and answers:
+
+- `400` with `code: incorrect_number` when the number is not 13 to 19 digits or fails the Luhn check, and `code: invalid_expiry` for a bad month or year.
+- `402` with `code: card_not_accepted` when the number is valid but not on the lab list.
+- `201` with `{ "id": "pm_…", "brand", "last4" }` for a listed card.
+
+The lab list (the only cards the simulator accepts):
+
+| Number | Saved | Charge |
+|---|---|---|
+| `4242 4242 4242 4242` | yes | succeeds |
+| `5555 5555 5555 4444` | yes | succeeds |
+| `4000 0000 0000 0002` | yes | declined with `402 card_declined` |
+
+Any other number is refused when it is saved. A charge with a `payment_method` that does not exist returns `400 resource_missing`. A charge without `payment_method` keeps the default success behaviour, which direct provider checks use.
+
+The Luhn check is the standard card checksum. It is different from the Thai national ID check digit and does not apply to cards.
 
 ### Status values
 
@@ -138,6 +164,19 @@ Public errors added:
 Internal (PokéMart): `POST /pokemart/v1/wallet/top-ups` and `GET /pokemart/v1/wallet/top-ups/{topUpId}`, same rules.
 
 The BFF does not retry `POST /api/wallet/top-ups` automatically, same as purchases.
+
+### Saved and one-time cards (public and internal APIs)
+
+| Public (BFF) | Internal (PokéMart API) | Purpose |
+|---|---|---|
+| `GET /api/wallet/payment-methods` | `GET /pokemart/v1/wallet/payment-methods` | List the caller's saved cards: `{ count, items: [{ id, brand, last4, expMonth, expYear, createdAt }] }`. |
+| `POST /api/wallet/payment-methods` | `POST /pokemart/v1/wallet/payment-methods` | Save a card. `201` when new, `200` with the existing card when it was already saved. |
+| `DELETE /api/wallet/payment-methods/{id}` | `DELETE /pokemart/v1/wallet/payment-methods/{id}` | Remove a saved card. `204`; `404 PAYMENT_METHOD_NOT_FOUND` if it is not the caller's. |
+| `POST /api/wallet/top-ups` | `POST /pokemart/v1/wallet/top-ups` | Top up with `paymentMethodId` (a saved card) or `card: { cardNumber, expMonth, expYear, save }` (a new card). Send one, not both. Without either, the newest saved card pays; with no card at all, `409 PAYMENT_METHOD_REQUIRED`. |
+
+Errors for cards: `400 PAYMENT_METHOD_INVALID` (not a valid card number), `400 PAYMENT_METHOD_EXPIRED`, `422 PAYMENT_METHOD_REJECTED` (valid number, not on the lab list), `404 PAYMENT_METHOD_NOT_FOUND`, `409 PAYMENT_METHOD_REQUIRED`. A decline is `402 PAYMENT_FAILED`. The CVC is checked in the UI and never sent.
+
+The lab accepts only the test cards in the table above. Tokenization happens before the top-up row is written, so a refused card leaves no top-up behind.
 
 ## 8. Acceptance criteria
 

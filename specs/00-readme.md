@@ -148,6 +148,7 @@ npm run test:e2e
 | [`11-payment-integration.md`](11-payment-integration.md) | Payment mock, wallet top-up และ idempotent recovery contract |
 | [`12-kyc.md`](12-kyc.md) | KYC levels และ purchase gating |
 | [`13-notifications.md`](13-notifications.md) | Notification service ผ่าน RabbitMQ, outbox และ lab เรื่อง notification storm (implemented: ชุดเทส NOI-001 ถึง NOI-010 ผ่านใน `hardened`, โหมด `naive` แดงตามที่ออกแบบ) |
+| [`14-auth-sessions.md`](14-auth-sessions.md) | Refresh rotation, logout และ session revocation (draft design, ยังไม่ implement) |
 | [`shipping-mock-openapi.yaml`](shipping-mock-openapi.yaml) | Express Shipping Mock API รวม endpoint จำลอง fault และปรับสถานะการจัดส่ง |
 | [`PROGRESS.md`](PROGRESS.md) | สถานะงานและ validation ที่ทำแล้ว |
 

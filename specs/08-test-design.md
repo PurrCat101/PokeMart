@@ -245,3 +245,16 @@ Not yet covered: the KYC `timeout` fault (only `http_500` is exercised) and the 
 
 The naive results are part of the test design. A naive run that is green in NOI-002 to NOI-008 would mean the test does not catch the problem it is written for.
 
+## 11. Wallet and card UI cases (`tests/testCases/ui-kyc/profile.spec.ts`)
+
+| ID | Behaviour |
+|---|---|
+| PROFILE-UI-001..004 | Header menus, account email and level, Settings with security only, `/profile` redirect. |
+| WALLET-UI-001 | No saved card: pay with a new card, leave save off, top up, the balance rises, no card is kept. |
+| WALLET-UI-002 | The amount field accepts only whole amounts from 1 to 10,000. |
+| WALLET-UI-003 | Test card `4000 0000 0000 0002` is saved, declined when charged, the decline is shown in the drawer, and the balance is unchanged. |
+| WALLET-UI-004 | A valid number not on the lab list is refused after the code step with a clear message. |
+| WALLET-UI-005 | A number that fails the check digit is rejected before the code step. |
+| WALLET-UI-006 | A card added from the wallet page without topping up. |
+| WALLET-UI-007 | A card saved from a top-up can be removed. |
+

@@ -12,7 +12,7 @@
 | BFF | `http://localhost:4001` | Public API ที่ client เรียก แปลง response เป็น public DTO |
 | PokéMart API | `http://localhost:4000` | Internal API: business rules และข้อมูล |
 | KYC API | `http://localhost:4005` | ตรวจ KYC level 0/1/2 ก่อนขายสินค้า มี test-only routes |
-| Payment Mock | `http://localhost:4004` | Stripe-style PaymentIntent สำหรับ wallet top-up |
+| Payment Mock | `http://localhost:4004` | Stripe-style PaymentIntent และ payment method สำหรับ wallet top-up (บัตรทดสอบของ lab อยู่ใน [specs/11](specs/11-payment-integration.md)) |
 | Shipping Mock | `http://localhost:4002` | จำลอง shipping provider ภายนอก |
 | Shipping Worker | container | อ่านคิว `shipments` (ทั้ง Pokémon และ item) ยิง provider และ sync delivery status |
 | Notification Service | `http://localhost:4006` | Outbox relay (MySQL → RabbitMQ) และ inbox consumer (RabbitMQ → inbox, provider) โหมด `hardened` เป็นค่าเริ่มต้น ([`specs/13-notifications.md`](specs/13-notifications.md)) |

@@ -465,6 +465,48 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '415': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /api/wallet/payment-methods:
+    get:
+      tags: [Wallet]
+      summary: List the caller's saved cards, newest first
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Saved cards
+          content: { application/json: { schema: { $ref: '#/components/schemas/PaymentMethodList' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Wallet]
+      summary: Save a card. The payment provider checks it and keeps the number; this API keeps only the provider's id, brand, last4 and expiry.
+      description: Lab rule. Only the lab's test cards are accepted (4242 4242 4242 4242, 5555 5555 5555 4444, 4000 0000 0000 0002). 4000 0000 0000 0002 is saved but declined when charged.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [cardNumber, expMonth, expYear], additionalProperties: false, properties: { cardNumber: { type: string, pattern: '^[0-9]{13,19}$' }, expMonth: { type: integer, minimum: 1, maximum: 12 }, expYear: { type: integer, minimum: 2000, maximum: 2100 } } } } }
+      responses:
+        '201':
+          description: Card saved
+          content: { application/json: { schema: { $ref: '#/components/schemas/PaymentMethod' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/wallet/payment-methods/{paymentMethodId}:
+    delete:
+      tags: [Wallet]
+      summary: Remove one of the caller's saved cards
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentMethodId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Card removed }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/wallet/top-ups:
     post:
       tags: [Wallet]
@@ -472,7 +514,7 @@ paths:
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [topUpId, amount], properties: { topUpId: { type: string, format: uuid }, amount: { type: integer, minimum: 1, maximum: 10000 } } } } }
+        content: { application/json: { schema: { type: object, required: [topUpId, amount], properties: { topUpId: { type: string, format: uuid }, amount: { type: integer, minimum: 1, maximum: 10000 }, paymentMethodId: { type: string, format: uuid, description: 'A saved card of the caller. Omitted: the newest saved card pays. No saved card: 409 PAYMENT_METHOD_REQUIRED.' }, card: { type: object, additionalProperties: false, required: [cardNumber, expMonth, expYear, save], description: 'A one-time card, or a new card to save. Send either paymentMethodId or card.', properties: { cardNumber: { type: string, pattern: '^[0-9]{13,19}$' }, expMonth: { type: integer, minimum: 1, maximum: 12 }, expYear: { type: integer, minimum: 2000, maximum: 2100 }, save: { type: boolean, default: false } } } } } } }
       responses:
         '201':
           description: Wallet credited once
@@ -482,7 +524,9 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '402': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
   /api/wallet/top-ups/{topUpId}:
     get:
@@ -712,6 +756,22 @@ components:
             properties:
               item: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
               quantity: { type: integer, minimum: 1 }
+    PaymentMethod:
+      type: object
+      required: [id, brand, last4, expMonth, expYear, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        brand: { type: string, example: visa }
+        last4: { type: string, pattern: '^[0-9]{4}$', example: '4242' }
+        expMonth: { type: integer, minimum: 1, maximum: 12 }
+        expYear: { type: integer, example: 2030 }
+        createdAt: { type: string, format: date-time }
+    PaymentMethodList:
+      type: object
+      required: [count, items]
+      properties:
+        count: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/PaymentMethod' } }
     TopUp:
       type: object
       required: [topUpId, amount, status, createdAt, updatedAt]
