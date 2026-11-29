@@ -14,7 +14,7 @@ const serviceName = 'bff';
 installLogShipper(serviceName);
 const validRequestId = /^[A-Za-z0-9_-]{1,64}$/;
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const knownCodes = new Set(['VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND']);
+const knownCodes = new Set(['VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
 const swaggerOrigins = new Set(['http://localhost:8081', 'http://127.0.0.1:8081']);
 
 function log(fields: Record<string, unknown>) { console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: serviceName, environment: process.env.NODE_ENV ?? 'development', ...fields })); }
@@ -108,8 +108,19 @@ function mapTopUp(value: unknown) {
 function validateTopUp(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'must be an object' }]);
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((field) => field !== 'topUpId' && field !== 'amount')) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
+  if (Object.keys(value).some((field) => !['topUpId', 'amount', 'paymentMethodId', 'card'].includes(field))) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
+  if (value.card !== undefined) {
+    // A one-time card: the number is sent once to pay and is not kept unless save is true. The CVC is never sent.
+    const card = value.card as Record<string, unknown>;
+    if (value.paymentMethodId !== undefined) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card', message: 'send either paymentMethodId or card, not both' }]);
+    if (!card || typeof card !== 'object' || Array.isArray(card) || Object.keys(card).some((field) => !['cardNumber', 'expMonth', 'expYear', 'save'].includes(field))) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card', message: 'expects cardNumber, expMonth, expYear and save' }]);
+    if (typeof card.cardNumber !== 'string' || !/^\d{13,19}$/.test(card.cardNumber)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card.cardNumber', message: 'must be 13 to 19 digits' }]);
+    if (typeof card.expMonth !== 'number' || !Number.isInteger(card.expMonth) || card.expMonth < 1 || card.expMonth > 12) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card.expMonth', message: 'must be an integer from 1 to 12' }]);
+    if (typeof card.expYear !== 'number' || !Number.isInteger(card.expYear) || card.expYear < 2000 || card.expYear > 2100) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card.expYear', message: 'must be a year from 2000 to 2100' }]);
+    if (typeof card.save !== 'boolean') throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'card.save', message: 'must be true or false' }]);
+  }
   if (typeof value.topUpId !== 'string' || !validUuid.test(value.topUpId)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'topUpId', message: 'must be a UUID' }]);
+  if (value.paymentMethodId !== undefined && (typeof value.paymentMethodId !== 'string' || !validUuid.test(value.paymentMethodId))) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'paymentMethodId', message: 'must be a UUID' }]);
   if (typeof value.amount !== 'number' || !Number.isInteger(value.amount) || value.amount < 1 || value.amount > 10000) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'amount', message: 'must be an integer from 1 to 10000' }]);
 }
 function validateKycSubmission(body: unknown) {
@@ -187,6 +198,26 @@ function mapNotification(value: unknown) {
   }
   return { id: item.id, type: item.type, title: item.title, body: item.body, referenceId: item.referenceId, itemCount: typeof item.itemCount === 'number' ? item.itemCount : 1, createdAt: item.createdAt, readAt: typeof item.readAt === 'string' ? item.readAt : null };
 }
+function mapPaymentMethod(value: unknown) {
+  const m = asRecord(value);
+  if (typeof m.id !== 'string' || typeof m.brand !== 'string' || typeof m.last4 !== 'string' || typeof m.expMonth !== 'number' || typeof m.expYear !== 'number' || typeof m.createdAt !== 'string') throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid payment method');
+  return { id: m.id, brand: m.brand, last4: m.last4, expMonth: m.expMonth, expYear: m.expYear, createdAt: m.createdAt };
+}
+function mapPaymentMethodList(value: unknown) {
+  const page = asRecord(value);
+  if (typeof page.count !== 'number' || !Array.isArray(page.items)) throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid payment method list');
+  return { count: page.count, items: page.items.map(mapPaymentMethod) };
+}
+// Shape only. Whether the card is valid or accepted is decided by the payment provider, which answers with a specific code.
+function validatePaymentMethod(body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'must be an object' }]);
+  const value = body as Record<string, unknown>;
+  if (Object.keys(value).some((field) => !['cardNumber', 'expMonth', 'expYear'].includes(field))) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
+  if (typeof value.cardNumber !== 'string' || !/^\d{13,19}$/.test(value.cardNumber)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'cardNumber', message: 'must be 13 to 19 digits' }]);
+  if (typeof value.expMonth !== 'number' || !Number.isInteger(value.expMonth) || value.expMonth < 1 || value.expMonth > 12) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'expMonth', message: 'must be an integer from 1 to 12' }]);
+  if (typeof value.expYear !== 'number' || !Number.isInteger(value.expYear) || value.expYear < 2000 || value.expYear > 2100) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'expYear', message: 'must be a year from 2000 to 2100' }]);
+}
+
 function mapNotificationPage(value: unknown) {
   const page = asRecord(value);
   if (typeof page.count !== 'number' || typeof page.unreadCount !== 'number' || typeof page.limit !== 'number' || typeof page.offset !== 'number' || !Array.isArray(page.results)) {
@@ -267,7 +298,7 @@ async function callUpstream(req: Request, path: string, method = 'GET', body?: u
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeout); const started = Date.now();
     try {
-      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(path === '/pokemart/v1/wallet/top-ups' && req.header('x-lab-payment-fault') ? { 'X-Lab-Payment-Fault': req.header('x-lab-payment-fault') as string } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       observeUpstream(response.status, (Date.now() - started) / 1000);
       log({ severity: 'info', requestId: resRequestId(req), upstreamStatus: response.status, upstreamDurationMs: Date.now() - started }); clearTimeout(timer); return response;
     } catch (error) { clearTimeout(timer); failure = error; countUpstreamFailure(); }
@@ -324,7 +355,7 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use((req, _res, next) => req.method === 'POST' && ['/api/auth/login', '/api/purchases', '/api/checkouts', '/api/wallet/top-ups', '/api/kyc/submissions'].includes(req.path) && !req.is('application/json') ? next(new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json')) : next());
+app.use((req, _res, next) => req.method === 'POST' && ['/api/auth/login', '/api/purchases', '/api/checkouts', '/api/wallet/top-ups', '/api/wallet/payment-methods', '/api/kyc/submissions'].includes(req.path) && !req.is('application/json') ? next(new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json')) : next());
 app.use(express.json({ strict: false }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -348,6 +379,9 @@ app.get('/api/wallet', async (req, res, next) => { try { await relay(req, res, '
 app.get('/api/kyc/status', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/kyc/status', 'GET', undefined, mapKyc); } catch (error) { next(error); } });
 app.post('/api/kyc/submissions', async (req, res, next) => { try { validateKycSubmission(req.body); await relay(req, res, '/pokemart/v1/kyc/submissions', 'POST', req.body, mapKyc); } catch (error) { next(error); } });
 app.get('/api/wallet/top-ups/:id', async (req, res, next) => { try { if (!validUuid.test(req.params.id)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]); await relay(req, res, `/pokemart/v1/wallet/top-ups/${req.params.id}`, 'GET', undefined, mapTopUp); } catch (error) { next(error); } });
+app.get('/api/wallet/payment-methods', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/wallet/payment-methods', 'GET', undefined, mapPaymentMethodList); } catch (error) { next(error); } });
+app.delete('/api/wallet/payment-methods/:id', async (req, res, next) => { try { if (!validUuid.test(req.params.id)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]); await relay(req, res, `/pokemart/v1/wallet/payment-methods/${req.params.id}`, 'DELETE'); } catch (error) { next(error); } });
+app.post('/api/wallet/payment-methods', async (req, res, next) => { try { validatePaymentMethod(req.body); await relay(req, res, '/pokemart/v1/wallet/payment-methods', 'POST', req.body, mapPaymentMethod); } catch (error) { next(error); } });
 app.post('/api/wallet/top-ups', async (req, res, next) => { try { validateTopUp(req.body); await relay(req, res, '/pokemart/v1/wallet/top-ups', 'POST', req.body, mapTopUp); } catch (error) { next(error); } });
 app.get('/api/inventory', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/inventory', 'GET', undefined, mapInventory); } catch (error) { next(error); } });
 app.get('/api/purchases', async (req, res, next) => { try { const { limit, offset } = pageParams(req, ['kind']); const kind = req.query.kind; if (kind !== undefined && kind !== 'POKEMON' && kind !== 'ITEM') throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'kind', message: 'must be POKEMON or ITEM' }]); await relay(req, res, `/pokemart/v1/purchases?limit=${limit}&offset=${offset}${kind ? `&kind=${kind}` : ''}`, 'GET', undefined, mapPurchasePage); } catch (error) { next(error); } });

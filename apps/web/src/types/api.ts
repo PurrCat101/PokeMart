@@ -256,3 +256,17 @@ export interface CheckoutFailure {
    */
   uncertain?: boolean;
 }
+
+export interface PaymentMethod {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+  createdAt: string;
+}
+
+export interface PaymentMethodList {
+  count: number;
+  items: PaymentMethod[];
+}

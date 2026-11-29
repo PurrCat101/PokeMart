@@ -63,22 +63,14 @@ export function WalletMenu({ wallet, onNavigate }: { wallet: WalletData | null; 
           <p data-testid="wallet-balance" className="mt-1 font-mono text-2xl font-bold tabular-nums">
             {wallet ? money(wallet.balance) : "₽ ---"}
           </p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-4">
             <Link
               href="/wallet"
               onClick={close}
               data-testid="wallet-menu-open"
-              className="rounded-md border border-line px-3 py-2 text-center text-sm font-medium transition-colors hover:bg-surface-2"
+              className="block rounded-md border border-line px-3 py-2 text-center text-sm font-medium transition-colors hover:bg-surface-2"
             >
               My wallet
-            </Link>
-            <Link
-              href="/wallet#top-up"
-              onClick={close}
-              data-testid="wallet-menu-topup"
-              className="rounded-md bg-brand px-3 py-2 text-center text-sm font-semibold text-brand-fg transition-colors hover:opacity-90"
-            >
-              Top up
             </Link>
           </div>
         </div>

@@ -196,3 +196,15 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 016-payment-methods
+      author: pokemart
+      context: schema
+      comment: Saved payment methods (cards) and the method a top-up was paid with (migration 014)
+      changes:
+        - sqlFile:
+            path: ../migrations/014_payment_methods.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;

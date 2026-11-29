@@ -21,6 +21,8 @@ import {
   KycSubmission,
   NotificationsPageResponse,
   TopUp,
+  PaymentMethod,
+  PaymentMethodList,
 } from "../types/api";
 
 /** Codes the user can act on themselves (fix input, add funds, sign in, verify). Everything else is a system fault. */
@@ -198,13 +200,27 @@ export const api = {
   },
 
   /** Adds funds through the payment provider. The caller picks the topUpId and keeps it for a retry. */
-  async createTopUp(topUpId: string, amount: number, labFault?: "decline"): Promise<TopUp> {
+  async listPaymentMethods(): Promise<PaymentMethodList> {
+    return request<PaymentMethodList>("/api/wallet/payment-methods");
+  },
+  async addPaymentMethod(input: { cardNumber: string; expMonth: number; expYear: number }): Promise<PaymentMethod> {
+    return request<PaymentMethod>("/api/wallet/payment-methods", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  async createTopUp(
+    topUpId: string,
+    amount: number,
+    source: { paymentMethodId: string } | { card: { cardNumber: string; expMonth: number; expYear: number; save: boolean } },
+  ): Promise<TopUp> {
     return request<TopUp>("/api/wallet/top-ups", {
       method: "POST",
-      // Lab only: the simulator's test card asks the payment mock to decline. The body stays topUpId + amount.
-      headers: labFault ? { "X-Lab-Payment-Fault": labFault } : undefined,
-      body: JSON.stringify({ topUpId, amount }),
+      body: JSON.stringify({ topUpId, amount, ...source }),
     });
+  },
+  async deletePaymentMethod(id: string): Promise<void> {
+    await request<void>(`/api/wallet/payment-methods/${id}`, { method: "DELETE" });
   },
 
   async getAccountInfo(): Promise<AccountInfo> {
