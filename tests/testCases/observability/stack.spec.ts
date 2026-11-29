@@ -24,13 +24,13 @@ test('OBS-STK-002 the overview dashboard is provisioned', async ({ request }) =>
   expect(dashboard.panels.length).toBeGreaterThan(5);
 });
 
-test('OBS-STK-003 Prometheus is scraping the BFF, the API and the worker', async ({ request }) => {
+test('OBS-STK-003 Prometheus is scraping the BFF, the API, the worker and the notification service', async ({ request }) => {
   await expect
     .poll(async () => {
       const up = await promQuery(request, 'up');
       return up.filter((series) => series.value[1] === '1').map((series) => series.metric.job).sort();
     }, { timeout: 45_000, intervals: [2_000, 5_000] })
-    .toEqual(['bff', 'pokemart-api', 'shipping-worker']);
+    .toEqual(['bff', 'notification-service', 'pokemart-api', 'shipping-worker']);
 });
 
 test('OBS-STK-004 Loki labels logs by service and by level', async ({ request }) => {

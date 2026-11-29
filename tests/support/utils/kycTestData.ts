@@ -50,6 +50,7 @@ export async function resetKycScenarioData(database: MySQLConnection, scenario: 
   }
   await database.query('UPDATE user_wallet SET balance=? WHERE user_id=?', [kycCatalog.walletBalance, userId]);
   await database.query('DELETE FROM user_inventory WHERE user_id=?', [userId]);
+  await database.query('DELETE FROM payment_methods WHERE user_id=?', [userId]);
   await database.query(
     'UPDATE listings SET price=?, stock=?, active=TRUE WHERE item_source_id IN (?, ?)',
     [kycCatalog.itemPrice, kycCatalog.itemStock, kycCatalog.itemId, kycCatalog.masterItemId],

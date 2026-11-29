@@ -87,36 +87,40 @@ test('PROFILE-UI-004 Settings asks a signed-out visitor to sign in, and /profile
   await expect(page).toHaveURL(/\/settings$/);
 });
 
-test('WALLET-UI-001 a trainer tops up through the wallet page and the balance rises', async ({ page, kycAccount }) => {
-  await kycAccount('ui-later');
-  await signIn(page, 'ui-later');
-  await page.getByTestId('kyc-prompt-later').click();
+async function fillCard(page: Page, number: string) {
+  await page.getByTestId('card-number').fill(number);
+  await page.getByTestId('card-expiry').fill('12/30');
+  await page.getByTestId('card-cvc').fill('123');
+}
 
+test('WALLET-UI-001 a trainer with no saved card pays with a new card, without saving it', async ({ page, kycAccount }) => {
+  await kycAccount('basic-item');
+  await signIn(page, 'basic-item');
+  await page.goto('/wallet');
   await page.getByTestId('wallet-menu-button').click();
-  await page.getByTestId('wallet-menu-topup').click();
-  await expect(page).toHaveURL(/\/wallet#top-up$/);
+  await page.getByTestId('wallet-menu-open').click();
+  await expect(page).toHaveURL(/\/wallet$/);
   await expect(page.getByTestId('topup-card')).toBeVisible();
 
   await page.getByTestId('wallet-balance-toggle').click();
   const before = Number((await page.getByTestId('wallet-page-balance').innerText()).replace(/[^\d]/g, ''));
 
+  await page.getByTestId('topup-open').click();
   await page.getByTestId('topup-preset-100').click();
+  // No saved card: the new-card form is shown in the drawer, and saving is off by default.
+  await expect(page.getByTestId('save-card-checkbox')).not.toBeChecked();
+  await fillCard(page, '4242 4242 4242 4242');
   await page.getByTestId('topup-continue').click();
-  // Card step: the lab simulator accepts any Luhn-valid card; nothing is charged and the card is not sent to the server.
-  await page.getByTestId('card-name').fill('Lab Tester');
-  await page.getByTestId('card-number').fill('4242 4242 4242 4242');
-  await page.getByTestId('card-expiry').fill('12/30');
-  await page.getByTestId('card-cvc').fill('123');
-  await page.getByTestId('card-continue').click();
-  // Code step: the lab's one-time code is shown on the page.
-  await expect(page.getByTestId('otp-hint')).toHaveText('123456');
   await page.getByTestId('otp-input').fill('123456');
   await page.getByTestId('otp-submit').click();
-  await expect(page.getByTestId('topup-result')).toContainText('Top-up complete');
+  await expect(page.getByTestId('topup-result')).toContainText('Thank you for topping up');
+  await page.getByTestId('topup-done').click();
+
   await expect(page.getByTestId('wallet-page-balance')).toHaveText(`₽ ${(before + 100).toLocaleString('en-US')}`);
+  await expect(page.getByTestId('payment-methods-empty')).toBeVisible();
 });
 
-test('WALLET-UI-003 the lab test card 4000 0000 0000 0002 is declined and the balance does not change', async ({ page, kycAccount }) => {
+test('WALLET-UI-003 the test card 4000 0000 0000 0002 is declined when charged and the decline is reported in the drawer', async ({ page, kycAccount }) => {
   await kycAccount('basic-item');
   await signIn(page, 'basic-item');
   await page.goto('/wallet#top-up');
@@ -124,20 +128,84 @@ test('WALLET-UI-003 the lab test card 4000 0000 0000 0002 is declined and the ba
   await page.getByTestId('wallet-balance-toggle').click();
   const before = await page.getByTestId('wallet-page-balance').innerText();
 
+  await page.getByTestId('topup-open').click();
   await page.getByTestId('topup-preset-100').click();
+  await fillCard(page, '4000 0000 0000 0002');
+  await page.getByTestId('save-card-checkbox').check();
   await page.getByTestId('topup-continue').click();
-  await page.getByTestId('card-name').fill('Lab Tester');
-  await page.getByTestId('card-number').fill('4000 0000 0000 0002');
-  await page.getByTestId('card-expiry').fill('12/30');
-  await page.getByTestId('card-cvc').fill('123');
-  await page.getByTestId('card-continue').click();
   await page.getByTestId('otp-input').fill('123456');
   await page.getByTestId('otp-submit').click();
 
-  await expect(page.getByTestId('topup-result')).toContainText('Payment declined');
-  // The card step stays open so the trainer can change the card, and the balance is untouched.
-  await expect(page.getByTestId('card-number')).toHaveValue('4000 0000 0000 0002');
+  // Reported in the drawer, not on the wallet page. The drawer stays open so another card can be chosen.
+  await expect(page.getByTestId('topup-drawer').getByTestId('topup-result')).toContainText('Payment declined');
+  await expect(page.locator('[data-testid^="payment-method-"]')).toHaveCount(1);
   await expect(page.getByTestId('wallet-page-balance')).toHaveText(before);
+});
+
+test('WALLET-UI-004 a card number that is valid but not on the lab list is refused with a clear message', async ({ page, kycAccount }) => {
+  await kycAccount('basic-item');
+  await signIn(page, 'basic-item');
+  await page.goto('/wallet#top-up');
+
+  await page.getByTestId('topup-open').click();
+  await page.getByTestId('topup-preset-100').click();
+  await fillCard(page, '4111 1111 1111 1111');
+  await page.getByTestId('topup-continue').click();
+  await page.getByTestId('otp-input').fill('123456');
+  await page.getByTestId('otp-submit').click();
+
+  await expect(page.getByTestId('topup-result')).toContainText('not accepted in the lab');
+  await expect(page.getByTestId('topup-drawer')).toBeVisible();
+});
+
+test('WALLET-UI-005 a card number that fails the check digit is rejected before the code step', async ({ page, kycAccount }) => {
+  await kycAccount('basic-item');
+  await signIn(page, 'basic-item');
+  await page.goto('/wallet#top-up');
+
+  await page.getByTestId('topup-open').click();
+  await page.getByTestId('topup-preset-100').click();
+  await fillCard(page, '4242 4242 4242 4241');
+  await page.getByTestId('topup-continue').click();
+
+  await expect(page.getByText('Enter a valid card number.')).toBeVisible();
+  await expect(page.getByTestId('otp-input')).toHaveCount(0);
+});
+
+test('WALLET-UI-006 a trainer can add a card from the wallet page without topping up', async ({ page, kycAccount }) => {
+  await kycAccount('basic-item');
+  await signIn(page, 'basic-item');
+  await page.goto('/wallet');
+  // An unverified account may get the KYC prompt after sign-in; dismiss it if it shows.
+  await page.getByTestId('kyc-prompt-later').click({ timeout: 2000 }).catch(() => undefined);
+
+  await expect(page.getByTestId('payment-methods-empty')).toBeVisible();
+  await page.getByTestId('add-card-page').click();
+  await fillCard(page, '4242 4242 4242 4242');
+  await page.getByTestId('card-save').click();
+
+  await expect(page.getByTestId('payment-methods-list')).toContainText('4242');
+  await expect(page.locator('[data-testid^="saved-card-"]')).toHaveCount(1);
+});
+
+test('WALLET-UI-007 a card saved from a top-up can be removed from the wallet', async ({ page, kycAccount }) => {
+  await kycAccount('basic-item');
+  await signIn(page, 'basic-item');
+  await page.goto('/wallet#top-up');
+
+  await page.getByTestId('topup-open').click();
+  await page.getByTestId('topup-preset-100').click();
+  await fillCard(page, '5555 5555 5555 4444');
+  await page.getByTestId('save-card-checkbox').check();
+  await page.getByTestId('topup-continue').click();
+  await page.getByTestId('otp-input').fill('123456');
+  await page.getByTestId('otp-submit').click();
+  await expect(page.getByTestId('topup-result')).toContainText('Thank you for topping up');
+  await page.getByTestId('topup-done').click();
+
+  await expect(page.locator('[data-testid^="saved-card-"]')).toHaveCount(1);
+  await page.locator('[data-testid^="delete-card-"]').click();
+  await expect(page.getByTestId('payment-methods-empty')).toBeVisible();
 });
 
 test('WALLET-UI-002 the amount field only accepts whole amounts within the limits', async ({ page, kycAccount }) => {
@@ -145,6 +213,7 @@ test('WALLET-UI-002 the amount field only accepts whole amounts within the limit
   await signIn(page, 'basic-item');
   await page.goto('/wallet');
 
+  await page.getByTestId('topup-open').click();
   await page.getByTestId('topup-amount').fill('0');
   await expect(page.getByTestId('topup-continue')).toBeDisabled();
   await page.getByTestId('topup-amount').fill('10001');
