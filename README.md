@@ -75,6 +75,22 @@ curl http://localhost:4001/ready
 
 > ค่าใน `.env.example` ใช้ใน local เท่านั้น ห้ามใช้กับ shared/production หรือ commit `.env`
 
+### ลำดับการเริ่มระบบ
+
+ลำดับต่อไปนี้ใช้สำหรับการเริ่มระบบครั้งแรกและการรันทดสอบซ้ำ โดยแต่ละขั้นตอนมีรายละเอียดดังตารางด้านล่าง
+
+| ลำดับ | คำสั่ง | รายละเอียด | การรันซ้ำ |
+|---|---|---|---|
+| 1 | `podman machine start` | เปิด Podman VM | ไม่จำเป็นหากเปิดอยู่แล้ว |
+| 2 | `npm ci` และ `npm run build` | ติดตั้ง dependency และ compile `dist` ที่ใช้ใน image | ต้องรันใหม่หลังแก้โค้ด BFF หรือ API |
+| 3 | `make up` | build image, เปิด core stack, รัน Liquibase (schema และ seed), รอจน `/ready` ตอบ `ok` | รันซ้ำได้กับ stack ที่เปิดอยู่ |
+| 4 | `make observe` | เพิ่ม Grafana, Loki และ Prometheus ที่ `localhost:4300` | ไม่บังคับ ต้องทำก่อน `make test-observability` |
+| 5 | `npm test` หรือ suite ที่ต้องการ | รัน test บน stack ที่เปิดอยู่ | รันซ้ำได้โดยไม่ต้อง down และ up ระหว่างรอบ |
+| 6 | `make down` | ปิดทุกบริการ โดยไม่ลบข้อมูล | ใช้เมื่อเลิกใช้งาน |
+
+- หากต้องการ reset ข้อมูลทั้งหมด ให้ใช้ `make fresh` (ลบ volume) แล้วเริ่มใหม่จากลำดับที่ 3
+- `make test-all` ไม่เทียบเท่ากับ `npm test` เพราะดำเนินการ lint, build image, `make up`, `npm test` และ `make down` ในรอบเดียว การรันซ้ำจึงเป็นการเปิดและปิด stack ทุกรอบ หากต้องการรัน test ซ้ำหลายรอบ ให้ใช้ลำดับที่ 3 แล้วรัน `npm test` ตามลำดับที่ 5
+
 ### เว็บแอป
 
 เว็บไม่อยู่ใน Compose เปิด terminal ใหม่แล้วรัน:
@@ -119,7 +135,7 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:observability` | `/metrics`, ค้น request ID ใน Loki, log ไม่มี token หลุด (ส่วน log ต้อง `make observe` ถ้าไม่เปิดจะถูกข้าม) | stack |
 | `npm test` | ทุก project | stack |
 
-`make test-all` ทำ lint + build + เปิดระบบ + รันทั้งชุด + ปิดระบบ (ปิดเสมอแม้ test ล้ม) ดู report ด้วย `npm run test:report` (ที่ `tests/playwright-report/`)
+`make test-all` ดำเนินการ lint, build, `make up`, `npm test` และ `make down` ตามลำดับ โดย `make down` ทำงานเสมอแม้ test fail ผลรายงานเปิดได้ด้วย `npm run test:report` (ไฟล์อยู่ที่ `tests/playwright-report/`) สำหรับการรันซ้ำโดยไม่ปิด stack ดูลำดับการเริ่มระบบด้านบน
 
 - WireMock pass ไม่ได้พิสูจน์ว่า BFF หรือฐานข้อมูลจริงถูกต้อง ใช้ดูเฉพาะ contract
 - โครงสร้างไฟล์: `mocked-bff/` (WireMock), `pokemon/` `purchases/` `items/` (BFF), `PokeAPI/<endpoint>/` (internal API), `e2e/`, `shipping/`, `kyc/`, `ui*/` ดู [Playwright structure.md](Playwright%20structure.md)
