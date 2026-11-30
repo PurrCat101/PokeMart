@@ -131,7 +131,10 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:kyc` | KYC levels, สถานะตรวจสอบ และฟอร์มยืนยันตัวตน (API + UI) | stack |
 | `npm run test:items` | ประวัติคำสั่งซื้อ item, shipment ของ item และหน้า Orders (API + UI) | stack |
 | `npm run test:ui` | Web UI: login, purchase flow, ซื้อตะกร้าหลายรายการแบบ atomic, shipping resilience | stack |
-| `npm run test:notifications` | Notification lab: outbox → RabbitMQ → inbox → provider, ความล้มเหลว (ambiguous timeout, consumer ตาย, broker ล่ม, poison, TTL, coalescing) และกระดิ่งบนเว็บ (ต้องมี stack; web ใช้ `WEB_BASE_URL` หรือ dev server) |
+| `npm run test:notifications` | ทดสอบระบบแจ้งเตือน (notification lab) ตั้งแต่ข้อความถูกบันทึกในฐานข้อมูล ส่งผ่าน RabbitMQ ไปถึง inbox และ provider พร้อมกรณีผิดพลาดหกกรณี ได้แก่ การส่งซ้ำจาก timeout, consumer หยุดกลางคัน, broker ล่ม, ข้อความเสียที่ประมวลผลไม่ได้, การหมดอายุตาม TTL และการรวมข้อความสถานะเดียวกันให้เหลือรายการล่าสุด รวมถึงกระดิ่งแจ้งเตือนบนหน้าเว็บ | stack; เว็บใช้ `WEB_BASE_URL` หรือ dev server |
+
+คำอธิบายศัพท์ในตารางด้านบน: outbox คือตารางในฐานข้อมูลที่เก็บข้อความที่ต้องส่ง inbox คือรายการแจ้งเตือนที่ผู้ใช้เห็นบนเว็บ provider คือบริการภายนอกที่รับข้อความไปส่งต่อ ส่วน ambiguous timeout หมายถึงกรณีที่ข้อความถึงปลายทางแล้วแต่ผู้ส่งไม่ได้รับคำตอบ จึงส่งซ้ำ poison message คือข้อความที่ประมวลผลไม่ได้ซ้ำแล้วซ้ำอีก TTL คืออายุสูงสุดของข้อความ และ coalescing คือการรวมข้อความที่เกี่ยวกับสิ่งเดียวกันให้เหลือเฉพาะสถานะล่าสุด
+
 | `npm run test:observability` | `/metrics`, ค้น request ID ใน Loki, log ไม่มี token หลุด (ส่วน log ต้อง `make observe` ถ้าไม่เปิดจะถูกข้าม) | stack |
 | `npm test` | ทุก project | stack |
 
