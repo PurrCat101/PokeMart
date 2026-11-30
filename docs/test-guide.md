@@ -1,0 +1,668 @@
+# คู่มือการทดสอบ
+
+เอกสารนี้อธิบายชุดการทดสอบทั้งหมดของ PokéMart ได้แก่ คำสั่งที่ใช้ สิ่งที่แต่ละชุดตรวจ ต้องเตรียมอะไรก่อนรัน และรายการเทสแต่ละตัว
+
+ทุกชุดรันผ่าน Playwright และรวมอยู่ในโครงสร้าง `tests/` รายละเอียดการเริ่มระบบอยู่ใน [README](../README.md#ลำดับการเริ่มระบบ) ส่วนนี้เน้นการทดสอบ
+
+## สารบัญ
+
+1. [ภาพรวมคำสั่ง](#1-ภาพรวมคำสั่ง)
+2. [ก่อนรันการทดสอบ](#2-ก่อนรันการทดสอบ)
+3. [ชุดทดสอบ WireMock (`test:mocked`)](#3-ชุดทดสอบ-wiremock-testmocked)
+4. [ชุดทดสอบ API ผ่าน BFF (`test:api`)](#4-ชุดทดสอบ-api-ผ่าน-bff-testapi)
+5. [ชุดทดสอบ Internal API (`test:pokeapi`)](#5-ชุดทดสอบ-internal-api-testpokeapi)
+6. [ชุดทดสอบ End-to-End (`test:e2e`, `test:purchase-retry`)](#6-ชุดทดสอบ-end-to-end-teste2e-testpurchase-retry)
+7. [ชุดทดสอบ Web UI (`test:ui`)](#7-ชุดทดสอบ-web-ui-testui)
+8. [ชุดทดสอบ KYC (`test:kyc`)](#8-ชุดทดสอบ-kyc-testkyc)
+9. [ชุดทดสอบ Items (`test:items`)](#9-ชุดทดสอบ-items-testitems)
+10. [ชุดทดสอบ Shipping (`test:shipping`)](#10-ชุดทดสอบ-shipping-testshipping)
+11. [ชุดทดสอบ Notification Lab (`test:notifications`)](#11-ชุดทดสอบ-notification-lab-testnotifications)
+12. [ชุดทดสอบ Observability (`test:observability`)](#12-ชุดทดสอบ-observability-testobservability)
+13. [ชุดเตรียมข้อมูล (`real-state-setup`)](#13-ชุดเตรียมข้อมูล-real-state-setup)
+14. [โหมดและตัวเลือกพิเศษ](#14-โหมดและตัวเลือกพิเศษ)
+15. [ข้อจำกัดที่ทราบ](#15-ข้อจำกัดที่ทราบ)
+
+---
+
+## 1. ภาพรวมคำสั่ง
+
+| คำสั่ง (npm) | Playwright project | ต้องมี | ใช้เมื่อ |
+|---|---|---|---|
+| `npm test` | ทุก project | stack, WireMock, Grafana (ถ้าต้องการเทส log) | รันทั้งหมดในครั้งเดียว |
+| `npm run test:mocked` | `wiremock` | WireMock | ตรวจ contract ของ BFF โดยไม่ใช้ระบบจริง |
+| `npm run test:api` | `api` | stack | ตรวจ public API ผ่าน BFF |
+| `npm run test:pokeapi` | `pokeapi` | stack | ตรวจ internal API ทีละ endpoint |
+| `npm run test:e2e` | `e2e` | stack | ตรวจการใช้งานจากต้นจนจบผ่าน BFF |
+| `npm run test:purchase-retry` | `e2e` (กรอง `@purchase-flow`) | stack | ตรวจการ retry ด้วย purchase ID เดิม |
+| `npm run test:ui` | `ui` | stack, เว็บ | ตรวจหน้าเว็บ |
+| `npm run test:kyc` | `kyc`, `kyc-ui` | stack, เว็บ | ตรวจระดับ KYC และฟอร์มยืนยันตัวตน |
+| `npm run test:items` | `items`, `items-ui` | stack, เว็บ | ตรวจประวัติและการจัดส่งของ item |
+| `npm run test:shipping` | `shipping` | stack, shipping-mock | ตรวจการจัดส่งและการ retry ของ worker |
+| `npm run test:notifications` | `notifications`, `notifications-ui` | stack, RabbitMQ, เว็บ | ตรวจระบบแจ้งเตือนในโหมด hardened |
+| `npm run test:observability` | `observability` | stack, Grafana (`make observe`) | ตรวจ metrics และ log |
+| `npm run test:report` | (ไม่รัน test) | รายงานจากรอบก่อนหน้า | เปิดรายงาน HTML |
+
+คำสั่งผ่าน Makefile:
+
+| คำสั่ง (make) | ทำอะไร |
+|---|---|
+| `make test` | เรียก `npm test` |
+| `make test-all` | lint, build, `make up`, `npm test`, แล้ว `make down` เสมอ |
+| `make test-mocked` | เรียก `npm run test:mocked` |
+| `make test-api` | เรียก `npm run test:api` |
+| `make test-pokeapi` | เรียก `npm run test:pokeapi` |
+| `make test-e2e` | เรียก `npm run test:e2e` |
+| `make test-purchase-retry` | เรียก `npm run test:purchase-retry` |
+| `make test-kyc` | เรียก `npm run test:kyc` |
+| `make test-items` | เรียก `npm run test:items` |
+| `make test-notifications` | เรียก `npm run test:notifications` (hardened) |
+| `make test-notifications-naive` | รัน notification lab ในโหมด naive แล้วกลับเป็น hardened อัตโนมัติ (ดูหัวข้อ 14.1) |
+| `make test-observability` | เรียก `npm run test:observability` |
+
+ชุด `ui`, `shipping` และ `test:report` ไม่มี target ใน Makefile ให้ใช้คำสั่ง npm โดยตรง
+
+---
+
+## 2. ก่อนรันการทดสอบ
+
+1. เปิด Podman machine และ `make up` ตามลำดับใน [README](../README.md#ลำดับการเริ่มระบบ)
+2. ถ้าต้องการชุด observability ให้รัน `make observe` ก่อน
+3. ชุด `ui`, `kyc-ui`, `items-ui`, `notifications-ui` ต้องมีเว็บให้เข้าถึงได้ ที่ `http://localhost:4003` หรือตามค่า `WEB_BASE_URL` (Playwright จะไม่เปิด dev server ให้เองเมื่อกำหนด `WEB_BASE_URL`)
+4. WireMock ต้องรันที่ `localhost:8080` สำหรับ `test:mocked` (ดู `docker-compose.yml` และโฟลเดอร์ `wiremock/`)
+5. ค่าการเชื่อมต่อและ test data อยู่ใน `tests/configs/.env.<TEST_ENV>` ค่าเริ่มต้นคือ `test`
+
+---
+
+## 3. ชุดทดสอบ WireMock (`test:mocked`)
+
+**จุดประสงค์:** ตรวจว่า BFF ตอบตาม contract ที่กำหนดในสเปกเมื่อ dependency ถูกจำลองด้วย WireMock ชุดนี้ไม่ได้ทดสอบ logic จริงของ BFF หรือฐานข้อมูล ผ่านแล้วจึงยังไม่พิสูจน์ว่าระบบจริงถูกต้อง
+
+**ไฟล์:** `tests/testCases/mocked-bff/`
+
+| ไฟล์ | เทส | สิ่งที่ตรวจ |
+|---|---|---|
+| `browse-wallet.spec.ts` | mocked BFF returns catalog and wallet data in public DTOs | catalog และ wallet ตอบในรูปแบบ DTO สาธารณะ |
+| `catalog.spec.ts` | mocked catalog pagination and item DTO follow the public contract | pagination และรูปแบบ item |
+| `catalog.spec.ts` | mocked catalog rejects unknown query parameters | query parameter ที่ไม่รู้จักถูกปฏิเสธ |
+| `catalog.spec.ts` | mocked catalog detail uses nested Pokémon and listing DTOs | รายละเอียดสินค้ามี DTO ซ้อนตามสเปก |
+| `contract.spec.ts` | WireMock returns the documented exact error bodies for every public error code and endpoint trigger | ทุก error code มี body ตรงตามเอกสาร |
+| `endpoints.spec.ts` | WireMock models every public success endpoint with the exact configured body | ทุก endpoint สำเร็จตอบตาม mapping |
+| `endpoints.spec.ts` | WireMock models a committed bag and a replayed bag on POST /api/checkouts | checkout และการ replay ตาม mapping |
+| `endpoints.spec.ts` | WireMock models empty catalog pages and inventory | หน้าว่างและ inventory ว่าง |
+| `endpoints.spec.ts` | WireMock models readiness failure separately from API error envelopes | `/ready` fail แยกจาก error envelope |
+| `endpoints.spec.ts` | WireMock models dependency outages on every public business endpoint | dependency ล่มทำให้ทุก endpoint ตอบ error ที่กำหนด |
+| `purchase-flow.spec.ts` | @purchase-flow mocked purchase retry succeeds, while a committed ID returns a duplicate error | retry ด้วย ID ที่ยังไม่ commit สำเร็จ และ ID ที่ commit แล้วถูกปฏิเสธ |
+| `purchase-validation.spec.ts` | mocked purchase rejects a missing purchaseId | ไม่มี purchaseId ถูกปฏิเสธ |
+| `purchase-validation.spec.ts` | mocked purchase rejects a malformed purchaseId | purchaseId รูปแบบผิดถูกปฏิเสธ |
+| `purchase-validation.spec.ts` | mocked purchase requires a JSON request body | ต้องส่ง JSON |
+
+---
+
+## 4. ชุดทดสอบ API ผ่าน BFF (`test:api`)
+
+**จุดประสงค์:** ตรวจ public API ของ BFF กับระบบจริง ได้แก่ การตรวจ input, pagination, header, การยืนยันตัวตน และ error envelope
+
+**Project `api`** รวมไฟล์ `auth/`, `pokemon/`, `purchases/validation.spec.ts` และ `purchases/read.spec.ts` ต้องรัน `real-state-setup` ก่อน
+
+### 4.1 `auth/auth.spec.ts`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| AUTH-001 | login ด้วยข้อมูลที่ถูกต้องได้ bearer token ที่ระบุตัวผู้ใช้ได้ |
+| AUTH-002 | login ผิด, ไม่มี token หรือ token ผิด ถูกปฏิเสธ |
+
+### 4.2 `auth/session-lifecycle.spec.ts` (refresh token, rotation, logout, session)
+
+| กลุ่ม | ID | สิ่งที่ตรวจ |
+|---|---|---|
+| refresh และ rotation | AUTH-RF-01 | login ตั้ง refresh cookie แบบ HttpOnly, SameSite=Strict และ path `/api/auth` |
+| | AUTH-RF-02 | refresh หมุน cookie ใหม่และ session เดิมยังอยู่ |
+| | AUTH-RF-03 | ใช้ refresh token ที่ถูกหมุนแล้วนอกช่วง grace window ทำให้ session ถูกเพิกถอน |
+| | AUTH-RF-03b | ใช้ token ที่ถูกหมุนแล้วภายใน grace window (แท็บที่สอง) session ยังอยู่และไม่ตั้ง cookie ใหม่ |
+| | AUTH-RF-04 | access token หยุดทำงานหลัง session ถูกเพิกถอนจากการใช้ซ้ำ |
+| | AUTH-RF-10 | refresh และ logout ที่ Origin ไม่อนุญาตได้ 403 |
+| | AUTH-RF-11 | refresh พร้อมกันสองครั้งด้วย token เดียวกัน ทั้งคู่สำเร็จ แต่มีเพียงครั้งเดียวที่หมุน cookie |
+| logout | AUTH-RF-05b | logout ล้าง cookie และทำให้ refresh token ใช้ไม่ได้ |
+| | AUTH-RF-06 | logout ซ้ำได้ และสำเร็จแม้ไม่มี cookie |
+| | AUTH-RF-09 | logout-all เพิกถอนทุก session ของผู้ใช้ |
+| ขีดจำกัด session | AUTH-RF-07 | refresh ถูกปฏิเสธหลัง hard cap 8 ชั่วโมงนับจาก login |
+| | AUTH-RF-07b | refresh ถูกปฏิเสธหลังไม่มีการใช้งาน 30 นาที (idle timeout) |
+| | AUTH-RF-07c | refresh สำเร็จขยาย idle timeout แต่ไม่ขยาย hard cap |
+| | AUTH-RF-08 | refresh ถูกปฏิเสธเมื่อผู้ใช้ไม่ active |
+| | AUTH-RF-07f | idle timeout จริงที่ 31 นาที (รันเมื่อตั้ง `SLOW_AUTH_TESTS=1` เท่านั้น ปกติถูก skip) |
+| access token | AUTH-RF-07d | access token หมดอายุถูกปฏิเสธ และ refresh cookie ต่ออายุให้ session เดิม |
+| | AUTH-RF-12 | token ที่ลงลายมือถูกต้องแต่ไม่มี `sid` (ออกก่อนมีระบบ session) ถูกปฏิเสธ |
+
+### 4.3 `auth/token-security.spec.ts`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| TOKEN-001 | token หมดอายุ และ token รูปแบบผิด (จำนวน segment ไม่ครบ) ได้ 401 |
+| TOKEN-002 | token ที่ payload ถูกแก้ไข และ signature ไม่ถูกต้องถูกปฏิเสธ |
+| TOKEN-003 | token ใช้ไม่ได้ทันทีหลัง logout และ access token หมดอายุตาม TTL 15 นาที |
+| TOKEN-004 | token ที่ issuer หรือ audience ผิดถูกปฏิเสธ |
+
+### 4.4 `pokemon/` (catalog และ header)
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| CAT-API-001 | `GET /api/pokemon` ค่าเริ่มต้นตรงกับ seed และ DTO ตรงตามสเปก |
+| CAT-API-002 | pagination ที่ขอบ limit (ต่ำสุด กลาง สูงสุด) ทำงานถูกต้อง |
+| CAT-API-003 | offset เกินจำนวนทั้งหมดได้หน้าว่าง |
+| CAT-VAL-* | query ที่ไม่ถูกต้องถูกปฏิเสธ (หลายกรณีตามตัวอย่างใน spec) |
+| CAT-VAL-012 | query parameter ที่ไม่รู้จักถูกปฏิเสธพร้อม error ที่ตรงตามสเปก |
+| CAT-API-004 | `GET /api/pokemon/:id` ได้ DTO ซ้อนที่ตรงตามสเปก |
+| CAT-VAL-PATH | ID ที่ไม่ใช่จำนวนเต็มบวกถูกปฏิเสธ |
+| CAT-ERR-404 | ID ที่ถูกรูปแบบแต่ไม่มีอยู่ได้ 404 แยกจาก ID ผิดรูปแบบ |
+| SYS-API-001 | `X-Request-Id` ที่ถูกต้องถูกส่งกลับใน response |
+| SYS-API-002 | ไม่มีหรือรูปแบบผิดของ `X-Request-Id` ถูกแทนด้วย ID ที่สร้างใหม่ |
+| SYS-API-003 | `X-User-Id` ที่ client ส่งมาไม่สามารถแทน identity จาก token ได้ |
+
+### 4.5 `purchases/validation.spec.ts`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| PUR-VAL-* | payload ที่ไม่ถูกต้องหลายกรณีถูกปฏิเสธโดยไม่มีการเปลี่ยนแปลงข้อมูล |
+| PUR-VAL-017 | body ที่ไม่ใช่ object ถูกปฏิเสธ |
+| PUR-VAL-018 | JSON ผิดรูปแบบได้ error envelope ที่ตรงตามสเปก |
+| PUR-VAL-019 | ต้องส่ง `application/json` |
+| PUR-API-001 | quantity 99 ผ่านการตรวจ schema และไปถึงกฎ stock |
+| PUR-API-PATH | `GET /api/purchases/:id` แยก UUID ผิดรูปแบบออกจาก UUID ที่ไม่มีอยู่ |
+
+### 4.6 `purchases/read.spec.ts`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| PUR-API-READ-001 | `GET /api/wallet` ได้ resource ตามที่กำหนดเท่านั้น |
+| PUR-API-READ-002 | `GET /api/inventory` มี shape ปิดตามสเปก รวมกรณีว่าง |
+| PUR-API-READ-003 | `GET /api/purchases` คืน DTO ที่เสถียรและ paginated |
+| PUR-API-READ-006 | `GET /api/purchases` ใช้ pagination ค่าเริ่มต้นตามเอกสาร |
+| PUR-API-READ-004 | purchase history รองรับขอบ pagination เดียวกับ catalog |
+| PUR-VAL-PAGE-001 | ขอบของ pagination ถูกตรวจ |
+| PUR-API-READ-005 | query ที่ไม่รู้จักถูกปฏิเสธ |
+
+---
+
+## 5. ชุดทดสอบ Internal API (`test:pokeapi`)
+
+**จุดประสงค์:** ตรวจ endpoint ภายในของ PokéMart API โดยตรง (ไม่ผ่าน BFF) ทีละ endpoint รวมถึงการยืนยันตัวตนภายในด้วย `X-User-Id` และ `X-Request-Id`
+
+**Project `pokeapi`** ต้องรัน `real-state-setup` ก่อน
+
+| ไฟล์ | ID | สิ่งที่ตรวจ |
+|---|---|---|
+| `auth/auth.spec.ts` | INT-AUTH-001 | endpoint current-user รับ access token ที่ลงลายมือถูกต้อง |
+| | INT-AUTH-002 | endpoint current-user ปฏิเสธ token ที่หายไปหรือผิด |
+| `catalog/detail.spec.ts` | INT-CAT-DETAIL-001 | catalog detail ตอบ listing ภายในที่ถูกต้อง |
+| | INT-CAT-DETAIL-002 | แยก ID ผิด, Pokémon ที่ไม่มี และ identity ที่หายไป |
+| `catalog/list.spec.ts` | INT-CAT-LIST-001 | catalog ตอบ DTO แบบแบ่งหน้าและลำดับคงที่ |
+| | INT-CAT-LIST-002 | ขอบ pagination และหน้าว่าง |
+| | INT-CAT-LIST-003 | parameter ผิดและไม่รู้จักถูกปฏิเสธ |
+| | INT-CAT-LIST-004 | catalog เป็น public และไม่สนใจ `X-User-Id` |
+| `checkouts/create.spec.ts` | INT-CHECKOUT-001 | bag สองรายการ commit พร้อมกันภายใต้ checkoutId เดียว |
+| | INT-CHECKOUT-002 | สต็อกไม่พอในรายการใดรายการหนึ่งทำให้ rollback ทั้ง bag และไม่มี checkout row |
+| | INT-CHECKOUT-003 | ยอดเงินพอแต่ละรายการแต่ไม่พอรวม จะไม่ซื้อสักรายการ |
+| | INT-CHECKOUT-004 | retry ด้วย checkoutId และ bag เดิมได้คำตอบเดิม และไม่ตัดเงินซ้ำ |
+| | INT-CHECKOUT-005 | checkoutId เดิมกับ bag ที่ต่างถูกปฏิเสธและไม่เปลี่ยนแปลงอะไร |
+| | INT-CHECKOUT-006 | bag ที่ไม่ถูกต้องถูกปฏิเสธก่อนมีการเขียนข้อมูล |
+| | INT-CHECKOUT-007 | bag สองอันที่สินค้าเดียวกันแต่ลำดับสลับกันทั้งคู่ commit ได้ (ไม่เกิด deadlock) |
+| | INT-CHECKOUT-008 | คำขอเหมือนกันสองคำขอพร้อมกัน commit ครั้งเดียว คำขอที่สองได้คำตอบเดิม |
+| | INT-CHECKOUT-009 | checkout ที่ถูกปฏิเสธคืน checkoutId ให้ใช้ได้เมื่อแก้สาเหตุแล้ว |
+| | INT-CHECKOUT-010 | ตรวจตามเฟสทั้ง bag: KYC ผิดในรายการที่สองชนะ stock ผิดในรายการแรก |
+| | INT-CHECKOUT-011 | bag ที่มีทั้ง Pokémon และ item commit ทั้งสองรายการพร้อมกัน |
+| | INT-CHECKOUT-012 | bag 21 รายการถูกปฏิเสธก่อนมีการเขียนข้อมูล (จำกัด 20) |
+| | INT-CHECKOUT-013 | bag 20 รายการพอดี commit ทุกรายการ |
+| `health/get.spec.ts` | INT-HEALTH-001 | `GET /health` บอกว่า process ยังมีชีวิตโดยไม่ต้องส่ง header |
+| `inventory/get.spec.ts` | INT-INVENTORY-001 | inventory คืน field ภายในตามลำดับคงที่ |
+| | INT-INVENTORY-002 | ผู้ใช้ที่ไม่มี inventory ได้รายการว่าง |
+| `purchases/concurrency.spec.ts` | INT-PURCHASE-CONCURRENCY-001 | POST พร้อมกันด้วย purchaseId เดียว commit ครั้งเดียว |
+| | INT-PURCHASE-CONCURRENCY-002 | การซื้อคนละรายการที่แย่งสต็อกชิ้นสุดท้าย อนุญาตให้ commit ได้หนึ่งรายการ |
+| `purchases/create.spec.ts` | INT-PURCHASE-CREATE-001 | POST purchase commit ครั้งเดียว ได้ DTO ของ service และปฏิเสธ duplicate ที่ commit แล้ว |
+| | INT-PURCHASE-CREATE-002 | payload และ media type ไม่ถูกต้องถูกปฏิเสธโดยไม่มีผลข้างเคียง |
+| | INT-PURCHASE-CREATE-003 | business error ตามเอกสารคืนโดยไม่เปลี่ยนข้อมูล |
+| `purchases/detail.spec.ts` | INT-PURCHASE-DETAIL-001 | แยก ID ผิดรูปแบบออกจาก ID ที่ไม่มี |
+| `purchases/list.spec.ts` | INT-PURCHASE-LIST-001 | purchase history คืนรายการแบบแบ่งหน้า |
+| | INT-PURCHASE-LIST-002 | ตรวจ pagination, query ที่ไม่รู้จัก และการยืนยันตัวตน |
+| `purchases/retry.spec.ts` | INT-PURCHASE-RETRY-001 | ซื้อที่ fail สามารถ retry ด้วย ID เดิมหลังเงินถูกคืน |
+| `ready/get.spec.ts` | INT-READY-001 | `GET /ready` บอกว่า MySQL พร้อมใช้งาน |
+| `wallet/get.spec.ts` | INT-WALLET-001 | `GET wallet` คืน wallet ของผู้ใช้ที่ระบุ (เทียบกับ `REAL_WALLET_BALANCE`) |
+| | INT-WALLET-002 | `GET wallet` ต้องยืนยันตัวตน และแจ้งเมื่อผู้ใช้ไม่มี wallet |
+
+---
+
+## 6. ชุดทดสอบ End-to-End (`test:e2e`, `test:purchase-retry`)
+
+**จุดประสงค์:** ตรวจ user journey ผ่าน BFF จนถึง MySQL ว่าการซื้อ checkout และ lifecycle ทำงานร่วมกันถูกต้อง
+
+**Project `e2e`** รวมไฟล์ `e2e/`, `purchases/retry.spec.ts`, `purchases/business-errors.spec.ts`, `purchases/concurrency.spec.ts` และ `purchases/lifecycle.spec.ts` ต้องรัน `real-state-setup` ก่อน
+
+`npm run test:purchase-retry` รันเฉพาะเทสที่มี tag `@purchase-flow` ใน project `e2e`
+
+| ไฟล์ | ID / ชื่อเทส | สิ่งที่ตรวจ |
+|---|---|---|
+| `e2e/browse-wallet.spec.ts` | @e2e browse catalog and read wallet through the public BFF | เปิด catalog และอ่าน wallet ผ่าน BFF |
+| `e2e/checkout.spec.ts` | BFF-CHECKOUT-001 | bag สองรายการ commit พร้อมกัน และ BFF คืน DTO สาธารณะ |
+| | BFF-CHECKOUT-002 | retry ได้คำตอบเดิม และ BFF ส่ง header `Idempotent-Replayed` |
+| | BFF-CHECKOUT-003 | checkoutId เดิมกับ bag ต่าง ได้ 409 `CHECKOUT_ID_CONFLICT` |
+| | BFF-CHECKOUT-004 | รายการที่สอง fail ทำให้ rollback ทั้ง bag ผ่าน BFF ด้วย |
+| | BFF-CHECKOUT-005 | BFF ปฏิเสธคำขอที่ไม่มี token ด้วย 401 ก่อนเรียก service |
+| | BFF-CHECKOUT-006 | คำขอที่ไม่ถูกต้องถูกปฏิเสธที่ BFF ด้วย error envelope สาธารณะ |
+| `purchases/retry.spec.ts` | @e2e @purchase-flow | purchaseId ที่ยังไม่ commit retry ได้ ส่วน ID ที่ commit แล้วถูกปฏิเสธเป็น duplicate |
+| `purchases/business-errors.spec.ts` | PUR-BIZ-001 | Pokémon ที่ไม่มีได้ 404 โดยไม่เปลี่ยนข้อมูล |
+| | PUR-BIZ-002 | listing ที่ inactive ได้ 409 โดยไม่เปลี่ยนข้อมูล |
+| | PUR-BIZ-003 | สต็อกไม่พอได้ 409 โดยไม่เปลี่ยนข้อมูล |
+| | PUR-BIZ-004 | เงินไม่พอได้ 422 โดยไม่เปลี่ยนข้อมูล |
+| `purchases/concurrency.spec.ts` | @e2e | POST `/api/purchases` พร้อมกันด้วย purchaseId เดียว commit ครั้งเดียว |
+| `purchases/lifecycle.spec.ts` | @e2e | วงจรการซื้อ อัปเดต catalog, wallet, inventory, history และ detail แบบ atomic |
+
+---
+
+## 7. ชุดทดสอบ Web UI (`test:ui`)
+
+**จุดประสงค์:** ตรวจหน้าเว็บจากมุมผู้ใช้ ได้แก่ การเข้าสู่ระบบ การซื้อ การ retry การแสดงข้อผิดพลาด และการคงสถานะ session
+
+**Project `ui`** ใช้ `WEB_BASE_URL` (ค่าเริ่มต้น `http://localhost:4003`) โปรดทราบว่า project นี้ **ไม่ได้ประกาศ dependency กับ `real-state-setup`** (ดูหัวข้อ 15)
+
+| ไฟล์ | ID / ชื่อเทส | สิ่งที่ตรวจ |
+|---|---|---|
+| `ui/checkout-bag.spec.ts` | UI-BAG-001 | ซื้อ Pokémon สองตัวในตะกร้าเดียว ได้ใบเสร็จสองใบ เก็บเงินครั้งเดียว และแสดงคำสั่งซื้อทั้งสอง |
+| | UI-BAG-002 | ถ้ารายการหนึ่งซื้อไม่ได้ จะไม่สร้างคำสั่งซื้อ ไม่เก็บเงิน และยังเก็บตะกร้าไว้ |
+| `ui/error-reference.spec.ts` | UI-ERR-001 | รหัสผ่านผิดแสดงข้อความธรรมดา ไม่มี reference |
+| | UI-ERR-002 | บริการล่มขณะ sign-in แสดง request ID เป็น reference |
+| | UI-ERR-003 | การเชื่อมต่อหลุดขณะ sign-in ไม่แสดง reference |
+| | UI-ERR-004 | error code ที่ไม่รู้จักถูกมองเป็น system fault และแสดง reference |
+| | UI-ERR-005 | หน้า error ของ catalog ไม่เปิดเผยชื่อ service ภายใน |
+| `ui/login-state.spec.ts` | (ไม่มี ID) | ฟอร์ม sign-in ล้าง credential หลังปิดและเปิดใหม่ |
+| `ui/purchase-flow.spec.ts` | (ไม่มี ID) | ซื้อ Pokémon หนึ่งตัวและเห็น wallet, stock และประวัติอัปเดต |
+| `ui/purchase-retry.spec.ts` | UI-RETRY-001 | retry หลังคำตอบหาย ส่ง checkoutId เดิม และแสดงคำสั่งซื้อที่ replay |
+| | UI-RETRY-002 | การปฏิเสธที่ชัดเจนคืน checkoutId ให้ความพยายามถัดไปเป็น checkout ใหม่ |
+| | UI-RETRY-003 | 503 ขณะ checkout เก็บ checkoutId ไว้และแสดง reference |
+| `ui/session-outage.spec.ts` | UI-SESS-001 | บริการล่มขณะตรวจ sign-in ที่บันทึกไว้ แสดงการแจ้งเตือน ไม่ใช่หน้า sign-in |
+| | UI-SESS-002 | 401 ขณะตรวจ sign-in หมายถึงออกจากระบบแล้ว และลบ token ที่ใช้ไม่ได้ |
+| `ui/session-restore.spec.ts` | AUTH-RF-13 | reload กู้ session จาก refresh cookie โดยไม่มี token ใน localStorage |
+| | AUTH-RF-14 | access token หมดอายุถูกต่ออายุหนึ่งครั้ง และหน้ายังใช้งานได้ |
+| | AUTH-RF-15 | sign-out ในแท็บหนึ่งทำให้อีกแท็บของเบราว์เซอร์เดียวกันออกจากระบบด้วย |
+| `ui/shipping-resilience.spec.ts` | (ไม่มี ID) | หน้าแสดง "Preparing shipment" ขณะ provider ล่ม แล้วแสดงเลขพัสดุเมื่อกลับมา |
+
+---
+
+## 8. ชุดทดสอบ KYC (`test:kyc`)
+
+**จุดประสงค์:** ตรวจว่าระดับ KYC (0, 1, 2) ควบคุมการซื้อได้ถูกต้อง รวมถึงกรณีแข่งขันพร้อมกัน และพฤติกรรมเมื่อ KYC service ล่ม
+
+**Project `kyc`** (API) และ **`kyc-ui`** (เว็บ) ต้องรัน `real-state-setup` ก่อน
+
+### 8.1 `kyc/purchase-gating.spec.ts` (การซื้อตามระดับ)
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| KYC-BUY-001 | ระดับ 0 ซื้อ Pokémon ไม่ได้ (403 `KYC_LEVEL_REQUIRED`) และไม่มีอะไรเปลี่ยน |
+| KYC-BUY-002 | ระดับ 0 ซื้อ item ธรรมดาไม่ได้ |
+| KYC-BUY-003 | ระดับ 1 ซื้อ Pokémon ได้ |
+| KYC-BUY-004 | ระดับ 1 ซื้อ item ธรรมดาได้ |
+| KYC-BUY-005 | ระดับ 1 ซื้อ item ระดับ Master ไม่ได้ และรายละเอียดบอกว่าต้องระดับ 2 |
+| KYC-BUY-006 | ระดับ 2 ซื้อ item ระดับ Master ได้ |
+| KYC-BUY-007 | บัญชีที่รอตรวจสอบซื้อ Pokémon ไม่ได้ (403 `KYC_PENDING_REVIEW`) |
+| KYC-BUY-008 | บัญชีที่รอตรวจสอบซื้อ item ไม่ได้ |
+| KYC-BUY-009 | สถานะรอตรวจสอบชนะระดับที่เพียงพอ (ระดับ 1 ที่รอตรวจสอบยังถูกปฏิเสธ) |
+| KYC-BUY-010 | บัญชีที่ถูกปฏิเสธ (ระดับ 0) ซื้อ Pokémon ไม่ได้ |
+
+### 8.2 `kyc/submission.spec.ts` (การส่งเอกสาร)
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| KYC-SUB-001 | ส่งข้อมูลถูกต้องได้ 202 สถานะเป็น PENDING_REVIEW และหลังจากนั้นซื้อถูกบล็อก |
+| KYC-SUB-002 | ข้อมูลไม่ถูกต้องได้ 400 พร้อมรายละเอียดหนึ่งรายการต่อ field ที่ผิด |
+| KYC-SUB-003 | ส่งซ้ำขณะรอตรวจสอบได้ 409 `KYC_ALREADY_PENDING` |
+| KYC-SUB-004 | บัญชีที่ยืนยันแล้วส่งซ้ำไม่ได้ (409 `KYC_ALREADY_VERIFIED`) |
+| KYC-SUB-005 | บัญชีที่ถูกปฏิเสธส่งใหม่ได้ และกลับไป PENDING_REVIEW |
+| KYC-SUB-006 | เมื่อผ่านการตรวจแล้ว การซื้อตามระดับใหม่ใช้ได้ (ใช้ `kycAdmin` อนุมัติ) |
+| KYC-SUB-007 | ส่งโดยไม่มี token ได้ 401 |
+| KYC-SUB-008 | body ที่มี field ไม่รู้จักหรือค่าที่ไม่ใช่ string ได้ 400 |
+
+### 8.3 `kyc/status.spec.ts`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| KYC-STATUS-001 ถึง KYC-STATUS-* | สถานะและ account-info แสดงระดับและสถานะตรงตาม scenario แต่ละกรณี (ชื่อเทสสร้างจากข้อมูล scenario) |
+
+### 8.4 `kyc/outage.spec.ts` (KYC service ล่ม)
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| KYC-DOWN-001 | KYC ล่มทำให้การซื้อ fail แบบปิด (503) และไม่มีการเปลี่ยนแปลงข้อมูล |
+| KYC-DOWN-002 | KYC ล่มทำให้ account-info ตอบ 200 โดย `kyc` เป็น null และ `/api/kyc/status` ตอบ 503 |
+
+### 8.5 `kyc/concurrency-safety.spec.ts` (การแข่งขันพร้อมกัน)
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| RACE-001a | การซื้อระดับ 0 พร้อมกันสองครั้ง fail ทั้งคู่ด้วย 403 |
+| RACE-001b | การซื้อระดับ 0 พร้อมกันไม่ทำให้ wallet, stock หรือ inventory เปลี่ยน |
+| RACE-002a | สองการซื้อพร้อมกันที่ยอดเงินพอสำหรับหนึ่งรายการ มีเพียงหนึ่งที่สำเร็จ อีกรายการได้ 422 `INSUFFICIENT_FUNDS` |
+| RACE-002b | ยอด wallet เท่ากับยอดเริ่มต้นลบราคาคูณจำนวนการซื้อที่สำเร็จ |
+| RACE-003a | การซื้อพร้อมกันลด stock เท่ากับจำนวนที่สำเร็จพอดี |
+| RACE-003b | การซื้อเกินสต็อกพร้อมกันขายได้เท่าสต็อกพอดี ที่เหลือได้ 409 `INSUFFICIENT_STOCK` |
+| RACE-004a | purchaseId เดียวกันส่งสองครั้งพร้อมกัน ตัดเงินครั้งเดียว และอีกครั้งได้ 409 `PURCHASE_DUPLICATE` |
+| RACE-005a | ระดับ 0 ถูกปฏิเสธด้วย 403 และไม่มีการตัดเงิน (ตรวจระดับตอนซื้อ) |
+| RACE-006a | checkout ระดับ 0 พร้อมกันถูกปฏิเสธทั้งหมดด้วย 403 และไม่มีการเปลี่ยนแปลง |
+| RACE-006b | bag สองอันที่ยอดพอสำหรับหนึ่งอัน มี bag เดียวที่ commit อีกอันได้ 422 |
+| RACE-006c | checkout เกินสต็อกที่เหลือขายได้เท่าสต็อกพอดี ที่เหลือได้ 409 |
+| RACE-006d | checkoutId เดียวกันส่งสามครั้งพร้อมกัน commit ครั้งเดียว อีกสองครั้งได้คำตอบเดิม |
+| RACE-006e | checkout และการซื้อเดี่ยวที่แข่งกันบน wallet เดียวกันไม่ทำให้ยอดติดลบ |
+
+### 8.6 `ui-kyc/` (เว็บ)
+
+| ไฟล์ | ID | สิ่งที่ตรวจ |
+|---|---|---|
+| `profile.spec.ts` | PROFILE-UI-001 | ยอดเงินซ่อนอยู่ใน header จนกว่าจะเปิดเมนู wallet และเมนูมีลิงก์ไป wallet |
+| | PROFILE-UI-002 | เมนูบัญชีแสดงอีเมลและระดับ, Settings แสดงเฉพาะความปลอดภัย |
+| | PROFILE-UI-003 | บัญชีที่ยังไม่ยืนยันเริ่มยืนยันจากเมนูบัญชีได้ |
+| | PROFILE-UI-004 | Settings ขอให้ผู้เยี่ยมชมที่ยังไม่ได้ sign-in เข้าสู่ระบบ และ `/profile` นำไป Settings |
+| | WALLET-UI-001 | ผู้ใช้ที่ไม่มีบัตรที่บันทึกไว้จ่ายด้วยบัตรใหม่โดยไม่บันทึกบัตร |
+| | WALLET-UI-002 | ช่องจำนวนเงินรับเฉพาะจำนวนเต็มภายในขอบเขต |
+| | WALLET-UI-003 | บัตรทดสอบ 4000 0000 0000 0002 ถูกปฏิเสธเมื่อเก็บเงิน และแสดงการปฏิเสธในลิ้นชัก |
+| | WALLET-UI-004 | เลขบัตรที่ถูกต้องตามรูปแบบแต่ไม่อยู่ในรายการทดสอบ ถูกปฏิเสธพร้อมข้อความชัดเจน |
+| | WALLET-UI-005 | เลขบัตรที่ check digit ผิดถูกปฏิเสธก่อนถึงขั้นรหัสยืนยัน |
+| | WALLET-UI-006 | เพิ่มบัตรจากหน้า wallet ได้โดยไม่ต้องเติมเงิน |
+| | WALLET-UI-007 | ลบบัตรที่บันทึกจากการเติมเงินออกจาก wallet ได้ |
+| `verification.spec.ts` | KYC-UI-001 | บัญชีที่ยังไม่ยืนยันเห็น popup และปิดชั่วคราวด้วย "Maybe later" ได้ |
+| | KYC-UI-002 | "Verify now" เปิดฟอร์ม และการส่งที่ถูกต้องแสดง banner รอตรวจสอบ |
+| | KYC-UI-003 | ฟอร์มแสดงข้อผิดพลาดข้าง field ที่ไม่ถูกต้องทุกช่อง และไม่ส่งข้อมูล |
+| | KYC-UI-004 | บัญชีที่รอตรวจสอบเห็น banner ไม่เห็น popup และ checkout ไม่ได้ |
+| | KYC-UI-005 | บัญชีที่ถูกปฏิเสธเห็น banner ถูกปฏิเสธ และ "Send again" เปิดฟอร์ม |
+
+---
+
+## 9. ชุดทดสอบ Items (`test:items`)
+
+**จุดประสงค์:** ตรวจประวัติการซื้อ item การจัดส่ง และการใช้ purchaseId ร่วมกันระหว่าง Pokémon กับ item
+
+**Project `items`** (API) และ **`items-ui`** (เว็บ) ต้องรัน `real-state-setup` ก่อน
+
+| ไฟล์ | ID | สิ่งที่ตรวจ |
+|---|---|---|
+| `items/item-history.spec.ts` | ITEM-HIS-001 | item ที่ซื้อปรากฏในรายการคำสั่งซื้อ item และ inventory เรียงใหม่ไปเก่าและแบ่งหน้า |
+| | ITEM-HIS-002 | ผู้ใช้ไม่เห็นคำสั่งซื้อหรือ item ของผู้ใช้คนอื่น |
+| | ITEM-HIS-003 | pagination ที่ไม่ถูกต้องได้ error envelope ตามสเปก |
+| | ITEM-HIS-004 | ทั้งสองรายการต้อง sign-in |
+| `items/item-shipping.spec.ts` | ITEM-SHIP-001 | คำสั่งซื้อ item เริ่มรอการจัดส่ง แล้วได้เลขพัสดุจาก worker |
+| | ITEM-SHIP-002 | endpoint การจัดส่งของ item ปฏิเสธ ID ผิด, คำสั่งซื้อที่ไม่มี และ token ที่หายไป |
+| `items/purchase-id-sharing.spec.ts` | PUR-SHARE-001 | purchaseId ที่ใช้กับ item ถูกปฏิเสธเมื่อนำไปใช้กับ Pokémon |
+| | PUR-SHARE-002 | purchaseId ที่ใช้กับ Pokémon ถูกปฏิเสธเมื่อนำไปใช้กับ item |
+| `items/unified-purchases.spec.ts` | PUR-ONE-001 | ประวัติเดียวแสดงทั้ง Pokémon และ item เรียงใหม่ไปเก่า และตัวกรอง kind จำกัดผลได้ |
+| | PUR-ONE-002 | รายละเอียดและการจัดส่งของทั้งสองประเภทอ่านจาก endpoint เดียวกัน |
+| | PUR-ONE-003 | การซื้อหนึ่งครั้งระบุสินค้าได้เพียงหนึ่งรายการ และ kind ต้องเป็น POKEMON หรือ ITEM |
+| `ui-items/item-history.spec.ts` | ITEM-UI-001 | item ที่ซื้อผ่านเว็บปรากฏในหน้า Orders พร้อมสถานะการจัดส่ง |
+
+---
+
+## 10. ชุดทดสอบ Shipping (`test:shipping`)
+
+**จุดประสงค์:** ตรวจการจัดส่งเมื่อ provider มีปัญหา ได้แก่ retry, timeout, lease ของ worker, การกู้คืน และการกระจายงาน
+
+**Project `shipping`** ต้องรัน `real-state-setup` ก่อน และตามที่เอกสาร README ระบุ ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ที่รันอยู่จะแย่งงานจากเทส ทำให้บางเคสแกว่ง
+
+ไฟล์ `shipping/shipping.spec.ts` มีเทสที่ตั้งชื่อด้วยหมายเลข:
+
+| หมายเลข | สิ่งที่ตรวจ |
+|---|---|
+| 1 | การซื้อสำเร็จ shipment เริ่มที่ WAITING_FOR_SHIPMENT แล้วไป LABEL_CREATED |
+| 2 | provider ตอบ 500 การซื้อยัง commit และ shipment ถูกตั้งเวลา retry (RETRY_WAIT) |
+| 3 | provider ตอบ 429 worker ตั้ง RETRY_WAIT และเพิ่ม attemptCount |
+| 4 และ 5 | provider ไม่พร้อมแล้วกลับมา shipment ถูก retry โดยไม่ต้องซื้อใหม่ |
+| 6 | timeout ที่ไม่แน่นอน การ retry ใช้ purchaseId เดิมและไม่สร้าง shipment ซ้ำที่ provider |
+| 7 | ครบจำนวนความพยายามสูงสุด shipment กลายเป็น FAILED และไม่ retry ไม่รู้จบ |
+| 8 | shipment ที่ถึงกำหนดหลายรายการถูกประมวลผลเป็นชุดที่มีขอบเขต |
+| 9 | worker สองตัวทับซ้อนกัน lease lock ป้องกันการ claim ซ้ำ |
+| 10 | worker ที่ crash ไป lease ที่หมดอายุทำให้งานถูก claim ใหม่ได้ |
+| 11 | การแยกสิทธิ์ตามเจ้าของ ผู้ใช้ไม่สามารถ query shipment ของคนอื่นได้ |
+| 12 | ตรวจ validation: UUID ผิดรูปแบบ, ไม่มี auth และ purchase ที่ไม่มี |
+| 13 | สถานะการจัดส่งไล่ตาม IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED |
+| 14 | provider ล่มนานเกิน maxAttempts เมื่อ provider กลับมา worker กู้ shipment FAILED เอง |
+| 15 | provider ยังล่ม worker ส่ง probe เพียงหนึ่งคำขอ ไม่ใช่หนึ่งคำขอต่อ shipment ที่ค้าง |
+| 16 | ข้อผิดพลาดถาวร (4xx) ไม่ถูกนำกลับมาทำงานอีก |
+| 17 | การ sync สถานะการจัดส่งหมุนเวียนระหว่าง shipment ไม่ให้ batch limit ทำให้บางรายการอดตลอดไป |
+| 18 | checkout สองรายการสร้าง shipment สองรายการ และแต่ละรายการได้เลขพัสดุของตัวเอง |
+| 19 | provider ล่มหลัง checkout ทั้งสองรายการรอ retry แล้วกู้คืนได้โดยไม่ต้อง checkout ใหม่ |
+
+---
+
+## 11. ชุดทดสอบ Notification Lab (`test:notifications`)
+
+**จุดประสงค์:** เป็น lab สำหรับ QA ที่ทำให้ปัญหา notification storm เกิดขึ้นจริงในรูปแบบที่ทดสอบซ้ำได้ เพื่อให้เห็นว่าเทสแบบใดจับปัญหาได้ และระบบที่มีมาตรการป้องกัน (`hardened`) ผ่านเทสเหล่านี้ได้อย่างไร
+
+**สถาปัตยกรรมโดยย่อ:** PokéMart API เขียน event ลงตาราง `outbox_events` ในทรานแซกชันเดียวกับการเปลี่ยนข้อมูลธุรกิจ outbox relay ส่งเข้า RabbitMQ notification-service รับจากคิว `notifications.inbox` เขียนลง inbox และส่งต่อไปยัง provider mock (ดูรายละเอียดใน [spec 13](../specs/13-notifications.md))
+
+**ก่อนรัน:** ต้องมี stack, RabbitMQ และ notification-provider-mock ทำงานอยู่ ชุด `notifications` (API) ต้องรัน `real-state-setup` ก่อน ชุด `notifications-ui` ใช้เว็บที่ `WEB_BASE_URL`
+
+### 11.1 ตารางสรุปผล
+
+ผลใน naive เป็นผลที่บันทึกไว้ใน spec 13 หัวข้อ 17 เมื่อ 2026-11-28 ยังไม่ได้รันซ้ำในเอกสารนี้
+
+| ID | ทดสอบอะไร (ย่อ) | hardened | naive |
+|---|---|---|---|
+| NOI-001 | checkout ได้หนึ่ง inbox entry และหนึ่งการส่งไป provider | ผ่าน | ผ่าน |
+| NOI-002 | ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ | ผ่าน | แดง |
+| NOI-003 | event เดียวกันถูกส่งมาสองครั้ง ได้ inbox entry เดียว | ผ่าน | แดง |
+| NOI-004 | consumer ที่ถูก kill ระหว่างส่ง ไม่ทำให้ข้อความหาย | ผ่าน | แดง |
+| NOI-005 | backlog ถูกระบายตามอัตราที่ตั้ง ไม่พุ่งทีเดียว | ผ่าน | แดง |
+| NOI-006 | event ที่เกิน TTL ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider | ผ่าน | แดง |
+| NOI-007 | shipment หลายสถานะของคำสั่งซื้อเดียว ส่งครั้งเดียวด้วยสถานะล่าสุด | ผ่าน | แดง |
+| NOI-008 | poison message ถูกส่งไป dead-letter queue และ event ถัดไปยังถูกส่ง | ผ่าน | แดง |
+| NOI-009 | checkout สำเร็จขณะ RabbitMQ ล่ม และการแจ้งเตือนมาถึงหลังบริการกลับ | ผ่าน | ผ่าน |
+| NOI-010 | การซื้อเพิ่มจำนวนที่ยังไม่อ่าน การอ่านล้างจำนวน และยังเก็บรายการไว้ (UI) | ผ่าน | ผ่าน |
+| NOI-011 | shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่ง inbox entry พร้อมจำนวน | ผ่าน (ไม่อยู่ในสเปก ดูหัวข้อ 15) | ไม่ได้ระบุ |
+
+### 11.2 รายละเอียดแต่ละเทส
+
+**NOI-001 การ checkout สร้างผลลัพธ์ที่ถูกต้องครั้งเดียว**
+- คำสั่ง: `npm run test:notifications`
+- ขั้นตอน: ทำ checkout หนึ่งครั้ง แล้วตรวจจำนวน inbox entry และจำนวนการส่งไป provider
+- ผลที่คาด: หนึ่ง inbox entry และหนึ่งการส่ง ทั้งสองโหมด
+- เหตุที่สำคัญ: เป็นเส้นฐาน (baseline) ถ้าเทสนี้แดง ปัญหาอาจอยู่ที่ outbox หรือ provider ไม่ใช่กลไกป้องกันซ้ำ
+
+**NOI-002 ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ**
+- ขั้นตอน: จำลองกรณีที่ข้อความถึง provider แล้วแต่ response หาย ทำให้ผู้ส่งเข้าใจว่า fail และส่งซ้ำ
+- ผลใน hardened: provider ได้รับหนึ่งครั้งเพราะส่ง `Idempotency-Key` (`eventId`) และ provider กันซ้ำได้
+- ผลใน naive: provider ได้ข้อความซ้ำสองครั้ง และ `idempotencyKey` เป็น null ทั้งคู่
+- สิ่งที่บอกเรื่องระบบจริง: retry โดยไม่มี idempotency key ทำให้ผู้ใช้ได้รับการแจ้งเตือนซ้ำ
+
+**NOI-003 event ซ้ำไม่ทำให้ inbox ซ้ำ**
+- ขั้นตอน: ส่ง event เดียวกัน (eventId เดียวกัน) สองครั้งเข้า consumer
+- ผลใน hardened: inbox มีหนึ่งแถว เพราะตรวจ `eventId` กับตาราง `processed_events` และ id ของ inbox คำนวณจาก `eventId`
+- ผลใน naive: inbox มีสองแถว
+
+**NOI-004 consumer ที่ถูก kill ไม่ทำให้ข้อความหาย**
+- ขั้นตอน: kill container ของ notification-service ระหว่างการส่ง แล้วเริ่มใหม่ (ควบคุมผ่าน `podman` หรือ `docker` ตามค่า `CONTAINER_ENGINE`)
+- ผลใน hardened: ข้อความยังอยู่และถูกส่งหลังเริ่มใหม่ เพราะ ack หลังบันทึกเท่านั้น
+- ผลใน naive: ack ทันทีที่รับข้อความ ข้อความจึงหาย provider ไม่เคยได้รับ (`accepted` เป็น 0 หลัง restart)
+
+**NOI-005 backlog ถูกระบายตามอัตรา**
+- ขั้นตอน: ส่ง event จำนวนหนึ่ง (lab ใช้ 12 event แทน 50 ตามบันทึกใน spec 13 หัวข้อ 16) แล้ววัดอัตราการส่งสูงสุดต่อวินาที
+- ผลใน hardened: อัตราไม่เกินค่าที่ตั้งผ่าน token bucket (เสนอ 5 ข้อความต่อวินาที)
+- ผลใน naive: ส่งทั้งชุดพร้อมกัน peak ต่อวินาทีเกิน 5
+
+**NOI-006 event ที่เกิน TTL ไม่ถูกส่ง**
+- ขั้นตอน: สร้าง event ที่ `occurredAt` ย้อนหลังเกิน TTL (TTL วัดจาก `occurredAt` ไม่ใช่เวลาที่เข้าคิว)
+- ผลใน hardened: event ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider และสถานะเป็น EXPIRED
+- ผลใน naive: ข้อความที่เกิน TTL ยังถูกลองส่ง (UNAVAILABLE ซ้ำ ไม่มี EXPIRED)
+
+**NOI-007 shipment หลายสถานะถูกรวม**
+- ขั้นตอน: เปลี่ยนสถานะ shipment ของคำสั่งซื้อเดียวหลายครั้งขณะที่ผู้ใช้ยังไม่ได้รับการแจ้งเตือน
+- ผลใน hardened: provider ได้สถานะล่าสุดเพียงหนึ่งครั้ง (coalescing ทำเฉพาะ event ที่เป็นสถานะล่าสุดของสิ่งเดียวกัน)
+- ผลใน naive: provider ได้ shipment ครบทั้งสามสถานะ ไม่ใช่สถานะล่าสุดอย่างเดียว
+- หมายเหตุ: คำสั่งซื้อและการเติมเงินเป็นข้อเท็จจริงที่ต้องแจ้งทุกครั้ง จึงไม่ถูก coalesce
+
+**NOI-008 poison message**
+- ขั้นตอน: ส่งข้อความที่ประมวลผลไม่ได้เข้าไปในคิว แล้วส่ง event ปกติตามมา
+- ผลใน hardened: poison message ถูกย้ายไป `notifications.dlq` และ event ถัดไปยังถูกส่ง
+- ผลใน naive: poison ค้าง consumer ทำให้ event ปกติไม่ถูกประมวลผล
+
+**NOI-009 checkout ขณะ RabbitMQ ล่ม**
+- ขั้นตอน: หยุด RabbitMQ แล้วทำ checkout แล้วเริ่ม RabbitMQ ใหม่
+- ผลที่คาด (ทั้งสองโหมด): checkout สำเร็จ เพราะ outbox เขียนในทรานแซกชันเดียวกับธุรกิจ และการแจ้งเตือนมาถึงหลังบริการกลับ
+- สิ่งที่บอกเรื่องระบบจริง: การล่มของ broker ไม่ควรทำให้การขาย fail
+
+**NOI-010 กระดิ่งและ inbox บนเว็บ (`notifications-ui`)**
+- ขั้นตอน: ซื้อสินค้า ตรวจจำนวนที่ยังไม่อ่านบนกระดิ่ง เปิดรายการ แล้วกด "อ่านแล้ว"
+- ผลที่คาด: จำนวนเพิ่มหลังซื้อ การอ่านล้างจำนวนแต่ยังเก็บรายการไว้
+- ต้องใช้: เว็บที่ `WEB_BASE_URL` หรือ dev server
+
+**NOI-011 shipment หลายรายการของ checkout เดียว**
+- ขั้นตอน: checkout หลายรายการที่มี shipment หลายรายการ แล้วตรวจว่า inbox แสดงเป็นหนึ่ง entry พร้อมจำนวน และการอ่านอ่านทั้งกลุ่ม
+- หมายเหตุ: เทสนี้อยู่ในไฟล์เทสแต่ไม่อยู่ในรายการ NOI-001 ถึง NOI-010 ของ spec 13 (ดูหัวข้อ 15)
+
+### 11.3 ข้อจำกัดของ NOI-005 และวิธีดูค่าด้วยตัวเอง
+
+**NOI-005 ลัดขั้นตอนหลายส่วน** เทสนี้ไม่ได้ทำการซื้อจริง
+- ไม่ผ่าน `POST /api/checkouts` จึงไม่มีการตรวจ stock, KYC หรือยอดเงิน
+- ไม่ผ่าน outbox และ relay เทสสร้าง envelope เองด้วย `lab.makeEnvelope` แล้ว publish เข้า RabbitMQ ตรง ๆ
+- ข้อมูลคำสั่งซื้อมาจาก `lab.newOrderData()` ไม่ใช่ purchase ที่เกิดขึ้นจริง
+- ใช้ 12 event เพราะ TTL ของ lab สั้นมาก (ดูหัวข้อ 11.2 และ spec 13 หัวข้อ 16)
+
+ผลที่เทสนี้พิสูจน์ได้มีขอบเขตแคบ คือ consumer ในโหมด naive ไม่จำกัดอัตราตอน drain backlog ไม่ได้พิสูจน์ว่าการซื้อจริงหลายรอบจะทะลักในลักษณะเดียวกัน
+
+**rate limit อยู่ฝั่ง consumer** ค่าที่จำกัดคืออัตราที่ notification-service ส่งไป provider ไม่เกี่ยวกับจำนวนคำสั่งซื้อที่ผู้ใช้ทำ การซื้อหลายรอบไม่ได้ทำให้ rate limit ถูกเกิน
+
+**ดูค่าจาก provider mock** (พอร์ต 4007 เปิดอยู่บนเครื่อง)
+- `GET http://localhost:4007/__test/stats` คืน `mode`, `received`, `accepted`, `duplicatesByKey`, `rejectedByRateLimit` และ `peakPerSecond`
+- `GET http://localhost:4007/__test/deliveries` คืนรายการที่ provider ได้รับ พร้อม `eventId`, `idempotencyKey` และ `receipts`
+- ค่าเหล่านี้สะสมจนกว่าจะ reset ก่อนวัดรอบใหม่ควรตรวจว่า provider ถูก reset หรือยัง ไม่เช่นนั้นค่าจากรอบก่อนจะปนเข้ามา
+
+**ดูค่าจาก notification-service** (พอร์ต 4006)
+- `GET http://localhost:4006/metrics` มี counter `notifications_provider_attempts_total` แยกตาม mode และ outcome รวมถึง `notifications_expired_total`, `notifications_coalesced_total` และ `notifications_dead_lettered_total`
+- ถ้าเปิด `make observe` สามารถดูกราฟได้ที่ Grafana พอร์ต `GRAFANA_HOST_PORT` (ค่าเริ่มต้น 4300)
+
+**สิ่งที่ยังไม่มีในชุดเทส** ยังไม่มีเทสหรือสคริปต์ที่ยิง checkout เป็นชุดขณะ provider ล่ม แล้ววัด `peakPerSecond` หลัง provider กลับมา ถ้าต้องการหลักฐานที่ใกล้การใช้งานจริง ต้องเพิ่มส่วนนี้ก่อน
+
+### 11.4 คำอธิบายเพิ่มเติมสำหรับผู้อ่านที่ไม่คุ้นกับ messaging
+
+**ลำดับจากการซื้อถึงการแจ้งเตือน**
+1. ผู้ใช้ซื้อ PokéMart API เขียน event ลงตาราง `outbox_events` ในทรานแซกชันเดียวกับการซื้อ ถ้าซื้อไม่สำเร็จ event ก็ไม่ถูกสร้าง
+2. outbox relay อ่าน event จากตารางแล้ว publish เข้า RabbitMQ
+3. notification-service รับจากคิว `notifications.inbox` และเขียนลง inbox ซึ่งเป็นรายการที่ผู้ใช้เห็นในกระดิ่ง
+4. consumer ส่งต่อไปยัง notification-provider-mock ซึ่งแทนผู้ให้บริการส่งข้อความจริง
+
+**คำศัพท์**
+- **outbox**: ตารางใน DB ที่เก็บ event ที่ต้องส่งออก เขียนในทรานแซกชันเดียวกับข้อมูลธุรกิจ เพื่อกันกรณี "ซื้อสำเร็จแต่ส่ง event ไม่ได้"
+- **inbox**: รายการแจ้งเตือนที่ผู้ใช้เห็นในแอป ไม่เกี่ยวกับการส่งไป provider
+- **at-least-once**: ระบบรับประกันว่า event จะถึงอย่างน้อยหนึ่งครั้ง จึงซ้ำได้ ทำให้ต้องมีการกันซ้ำ
+- **eventId**: รหัส event สร้างครั้งเดียวตอนเขียน outbox ใช้กันซ้ำทุกขั้น
+- **Idempotency-Key**: ค่าที่ส่งไป provider เพื่อให้ provider รู้ว่าเป็น request เดิม ค่าเท่ากับ eventId
+- **ack**: การแจ้ง RabbitMQ ว่าประมวลผลเสร็จแล้ว ถ้า ack ก่อนทำงานเสร็จแล้ว process ตาย ข้อความจะหาย
+- **retry storm**: retry ซ้ำ ๆ โดยไม่หน่วงเวลา ทำให้ยิงซ้ำถี่จนระบบปลายทางรับไม่ไหว
+- **rate limit (token bucket)**: จำกัดจำนวนข้อความต่อวินาทีที่ส่งออก
+- **circuit breaker**: เมื่อ fail ซ้ำหลายครั้ง หยุดรับงานชั่วคราว แล้วลองใหม่หลังช่วงเวลาหนึ่ง
+- **TTL**: อายุสูงสุดของ event นับจาก `occurredAt` ถ้าเกินแล้วไม่ส่งไป provider
+- **coalescing**: รวม event ชนิดเดียวกันของสิ่งเดียวกันให้เหลือรายการล่าสุด
+- **DLQ (dead-letter queue)**: คิวสำหรับข้อความที่ประมวลผลไม่ได้ เพื่อไม่ให้บล็อกคิวหลัก
+- **poison message**: ข้อความที่ทำให้ consumer fail ทุกครั้งที่ลองประมวลผล
+
+**วิธีอ่านผลเทส**
+- เทสเส้นฐาน (NOI-001, 009, 010, 011) ควรผ่านทั้งสองโหมด ถ้าแดง ปัญหาไม่ได้อยู่ที่กลไกป้องกัน แต่อยู่ที่เส้นทางพื้นฐาน
+- ใน naive เทส NOI-002 ถึง 008 ควรแดง แปลว่าเทสจับปัญหาได้จริง
+- ถ้า hardened แดงในเทสกลุ่มนี้ แปลว่ากลไกป้องกันมีข้อบกพร่อง ต้องตรวจโค้ด
+
+**เทสทีละตัวแบบอ่านง่าย**
+- **NOI-001**: checkout ครั้งเดียวควรได้หนึ่งรายการและหนึ่งการส่ง ใช้เป็นเส้นฐาน
+- **NOI-002**: provider ตอบช้า ผู้ส่งจึงลองใหม่ ถ้าไม่มี key provider จะนับเป็นสองครั้ง
+- **NOI-003**: broker ส่ง event เดิมซ้ำ inbox ต้องมีแถวเดียว
+- **NOI-004**: consumer ตายกลางทาง ข้อความต้องไม่หายและส่งได้หลังเริ่มใหม่
+- **NOI-005**: provider กลับมาหลังมี backlog อัตราต้องไม่เกินค่าที่ตั้ง (ดูหัวข้อ 11.3 เกี่ยวกับสิ่งที่เทสนี้ลัดไว้)
+- **NOI-006**: event ที่เกิน TTL ต้องไม่ถูกส่ง แต่ยังอยู่ใน inbox
+- **NOI-007**: shipment หลายสถานะให้ส่งเฉพาะสถานะล่าสุด ไม่รวมคำสั่งซื้อและการเติมเงินที่ต้องแจ้งทุกครั้ง
+- **NOI-008**: poison message ต้องถูกย้ายไป DLQ และ event ถัดไปต้องยังถูกส่ง
+- **NOI-009**: RabbitMQ ล่มตอน checkout ต้องไม่ทำให้การขาย fail และการแจ้งเตือนจะมาถึงหลังบริการกลับ
+- **NOI-010**: กระดิ่งแสดงจำนวนที่ยังไม่อ่าน และการอ่านล้างจำนวนแต่เก็บรายการไว้
+- **NOI-011**: shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่งรายการพร้อมจำนวน (อยู่นอกสเปก ดูหัวข้อ 15)
+
+---
+
+## 12. ชุดทดสอบ Observability (`test:observability`)
+
+**จุดประสงค์:** ตรวจ metrics ของ BFF และ PokéMart API ตรวจว่า log ถูกส่งไป Loki และมีรูปแบบที่ค้นหาได้ และตรวจว่า log ไม่มีรหัสผ่านหรือ token หลุด
+
+**Project `observability`** ไม่ประกาศ dependency กับ `real-state-setup` ชุดส่วนที่ใช้ Grafana, Loki หรือ Prometheus จะ skip อัตโนมัติถ้า Grafana ไม่ทำงาน ต้องรัน `make observe` ก่อนเพื่อให้ครบ
+
+| ไฟล์ | ID | สิ่งที่ตรวจ |
+|---|---|---|
+| `logs.spec.ts` | OBS-LOG-001 | request ID เดียวตามได้จาก BFF ไปถึง PokéMart API ใน Loki |
+| | OBS-LOG-002 | log ของ request เป็น JSON ที่มี field สำหรับค้นหา (`requestId`, `statusCode`, `route`) |
+| | OBS-LOG-003 | การ login ไม่เขียนรหัสผ่านหรือ token ลงใน log ใดเลย |
+| `metrics.spec.ts` | OBS-MET-001 | `/metrics` ของ BFF นับคำขอตาม route pattern ไม่ใช่ URL จริง |
+| | OBS-MET-002 | path ที่ไม่ตรง route ใด รวมเป็น label `unmatched` เดียว |
+| | OBS-MET-003 | การ scrape ไม่นับตัวเอง |
+| | OBS-MET-004 | BFF วัดเวลาที่เรียก PokéMart API |
+| | OBS-MET-005 | `/metrics` ของ PokéMart API ใช้ route pattern เช่นกัน |
+| `mock-service-logs.spec.ts` | OBS-LOG-010 | log ของ kyc-api ไปถึง Loki ภายใต้ `service="kyc-api"` |
+| | OBS-LOG-011 | payment-mock บันทึกแต่ละการเรียกพร้อมสถานะ และการ fail มี level warn หรือ error |
+| | OBS-LOG-012 | payment-mock บันทึกข้อผิดพลาดที่ถูกฉีดเข้าไปเมื่อตั้งค่า และเมื่อการเติมเงิน fail |
+| `shipping-outage-logs.spec.ts` | OBS-OUT-001 | provider ล่มแสดงเป็น retry ของ worker ใน Loki และเป็น 503 ของ provider ใน log ของ shipping-mock |
+| `stack.spec.ts` | OBS-STK-001 | Grafana มี datasource ทั้งสองและเข้าถึง backend ได้ |
+| | OBS-STK-002 | dashboard ภาพรวมถูก provision แล้ว |
+| | OBS-STK-003 | Prometheus scrape BFF, API, worker และ notification-service |
+| | OBS-STK-004 | Loki จัด label ตาม service และ level |
+| | OBS-STK-005 | shipping worker รายงานว่าอ่านฐานข้อมูลได้หรือไม่ |
+
+**ข้อควรรู้:** OBS-OUT-001 ต้องให้ shipping-mock ทำงานอยู่ที่ `localhost:4002` ถ้า container นั้นไม่ทำงาน เทสจะ fail ด้วย `ECONNREFUSED`
+
+---
+
+## 13. ชุดเตรียมข้อมูล (`real-state-setup`)
+
+**จุดประสงค์:** ก่อนชุดที่ใช้ระบบจริงรัน เทสนี้รีเซ็ต wallet ของผู้ใช้ที่ตั้งค่าไว้ listing ของ Pokémon ที่ตั้งค่าไว้ และลบ inventory ของคู่นั้น ให้เป็นค่า baseline ตาม `REAL_WALLET_BALANCE`, `REAL_POKEMON_PRICE`, `REAL_POKEMON_STOCK`
+
+**ไฟล์:** `tests/testCases/setup/real-state.setup.ts` และ `tests/support/utils/resetRealTestState.ts`
+
+ถ้า wallet หรือ listing ของค่าที่ตั้งไว้ไม่มีอยู่ในฐานข้อมูล เทสนี้จะ throw ทันที และชุดที่พึ่งพาก็จะไม่รัน
+
+**Project ที่พึ่งพาชุดนี้ (ตาม `playwright.config.ts`):** `api`, `e2e`, `kyc`, `kyc-ui`, `items`, `items-ui`, `pokeapi`, `shipping`, `notifications`, `notifications-ui`
+
+**Project ที่ไม่พึ่งพาชุดนี้:** `wiremock` (ใช้ WireMock), `ui` (ดูหัวข้อ 15), `observability`
+
+---
+
+## 14. โหมดและตัวเลือกพิเศษ
+
+### 14.1 `make test-notifications-naive`
+
+**จุดประสงค์:** ทดสอบว่าชุด notification lab จับความผิดพลาดได้จริงหรือไม่ โดยให้ consumer ทำงานแบบ `naive` ซึ่งตัดมาตรการป้องกันออกทั้งหมด ผลที่คาดคือ NOI-002 ถึง NOI-008 ต้องแดง ถ้าเขียวแสดงว่าเทสนั้นไม่ได้วัดสิ่งที่ตั้งใจ
+
+**ขั้นตอนที่คำสั่งทำ:**
+1. ใช้ `docker-compose.naive.yml` ตั้ง `NOTIFY_MODE=naive` ให้ notification-service แล้วสร้าง container ใหม่
+2. รัน `npm run test:notifications`
+3. สร้าง notification-service ใหม่โดยไม่ใช้ override เพื่อกลับเป็น `hardened` ไม่ว่าผลจะเป็นอย่างไร
+
+**สิ่งที่ควรทราบ:** exit code ที่ไม่เป็น 0 ของคำสั่งนี้เป็นผลที่คาดไว้ ไม่ใช่ fail ของโปรเจกต์ CI ไม่ได้รันโหมดนี้
+
+### 14.2 `SLOW_AUTH_TESTS=1`
+
+เปิดเทส AUTH-RF-07f ที่รอ idle timeout จริง 31 นาที ปกติเทสนี้ถูก skip
+
+```bash
+SLOW_AUTH_TESTS=1 npm run test:api
+```
+
+### 14.3 `TEST_ENV`
+
+เลือกไฟล์ค่าการทดสอบ `tests/configs/.env.<TEST_ENV>` ค่าเริ่มต้นคือ `test` มีตัวเลือก `sit` และ `stg` อยู่ใน README
+
+### 14.4 รายงานผล
+
+```bash
+npm run test:report
+```
+
+เปิดรายงาน HTML จาก `tests/playwright-report/` ของรอบล่าสุด
+
+---
+
+## 15. ข้อจำกัดที่ทราบ
+
+1. **Project `ui` ไม่ได้พึ่งพา `real-state-setup`** ค่าที่ได้จากการตรวจ `playwright.config.ts` ระบุว่า project `ui` ไม่มี `dependencies` ดังนั้นเทสในกลุ่มนี้ไม่ได้รับการรีเซ็ต baseline โดยอัตโนมัติ ผลที่ได้อาจขึ้นกับสถานะก่อนหน้า
+2. **NOI-011 ไม่อยู่ในสเปก** ไฟล์ `tests/testCases/notifications/api.spec.ts` มี NOI-011 แต่ spec 13 ระบุเฉพาะ NOI-001 ถึง NOI-010 ควรเพิ่มในสเปกหรือระบุว่าเป็นเทสนอกสเปก
+3. **ผลใน naive ของ notification lab ยังไม่ได้รันซ้ำ** ตัวเลขในหัวข้อ 11 มาจากวันที่ 2026-11-28
+4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
+5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจแกว่ง
+6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
