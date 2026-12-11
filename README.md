@@ -4,7 +4,7 @@
 
 ## สถาปัตยกรรม
 
-![PokéMart API test architecture flow](specs/images/PokMart-System-Architecture.png)
+![PokéMart system architecture: Browser และ Playwright เรียกผ่าน BFF ไปยัง PokéMart API, MySQL, KYC, worker, RabbitMQ และ mock ต่างๆ](specs/images/PokMart-System-Architecture.png)
 
 | Service | URL (local) | หน้าที่ |
 |---|---|---|

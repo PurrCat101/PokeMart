@@ -116,22 +116,22 @@
 | กลุ่ม | ID | สิ่งที่ตรวจ |
 |---|---|---|
 | refresh และ rotation | AUTH-RF-01 | login ตั้ง refresh cookie แบบ HttpOnly, SameSite=Strict และ path `/api/auth` |
-| | AUTH-RF-02 | refresh หมุน cookie ใหม่และ session เดิมยังอยู่ |
-| | AUTH-RF-03 | ใช้ refresh token ที่ถูกหมุนแล้วนอกช่วง grace window ทำให้ session ถูกเพิกถอน |
-| | AUTH-RF-03b | ใช้ token ที่ถูกหมุนแล้วภายใน grace window (แท็บที่สอง) session ยังอยู่และไม่ตั้ง cookie ใหม่ |
-| | AUTH-RF-04 | access token หยุดทำงานหลัง session ถูกเพิกถอนจากการใช้ซ้ำ |
+| | AUTH-RF-02 | refresh แล้ว rotate เป็น cookie ใหม่ โดย session เดิมยังอยู่ |
+| | AUTH-RF-03 | ใช้ refresh token ที่ถูก rotate ไปแล้วหลังพ้น grace window ทำให้ session ถูก revoke |
+| | AUTH-RF-03b | ใช้ token ที่ถูก rotate ไปแล้วภายใน grace window (แท็บที่สอง) session ยังอยู่และไม่ตั้ง cookie ใหม่ |
+| | AUTH-RF-04 | access token ใช้ไม่ได้หลัง session ถูก revoke เพราะมีการใช้ refresh token ซ้ำ |
 | | AUTH-RF-10 | refresh และ logout ที่ Origin ไม่อนุญาตได้ 403 |
-| | AUTH-RF-11 | refresh พร้อมกันสองครั้งด้วย token เดียวกัน ทั้งคู่สำเร็จ แต่มีเพียงครั้งเดียวที่หมุน cookie |
+| | AUTH-RF-11 | refresh พร้อมกันสองครั้งด้วย token เดียวกัน ทั้งคู่สำเร็จ แต่มีเพียงครั้งเดียวที่ rotate cookie |
 | logout | AUTH-RF-05b | logout ล้าง cookie และทำให้ refresh token ใช้ไม่ได้ |
 | | AUTH-RF-06 | logout ซ้ำได้ และสำเร็จแม้ไม่มี cookie |
-| | AUTH-RF-09 | logout-all เพิกถอนทุก session ของผู้ใช้ |
+| | AUTH-RF-09 | logout-all revoke ทุก session ของผู้ใช้ |
 | ขีดจำกัด session | AUTH-RF-07 | refresh ถูกปฏิเสธหลัง hard cap 8 ชั่วโมงนับจาก login |
 | | AUTH-RF-07b | refresh ถูกปฏิเสธหลังไม่มีการใช้งาน 30 นาที (idle timeout) |
 | | AUTH-RF-07c | refresh สำเร็จขยาย idle timeout แต่ไม่ขยาย hard cap |
 | | AUTH-RF-08 | refresh ถูกปฏิเสธเมื่อผู้ใช้ไม่ active |
 | | AUTH-RF-07f | idle timeout จริงที่ 31 นาที (รันเมื่อตั้ง `SLOW_AUTH_TESTS=1` เท่านั้น ปกติถูก skip) |
 | access token | AUTH-RF-07d | access token หมดอายุถูกปฏิเสธ และ refresh cookie ต่ออายุให้ session เดิม |
-| | AUTH-RF-12 | token ที่ลงลายมือถูกต้องแต่ไม่มี `sid` (ออกก่อนมีระบบ session) ถูกปฏิเสธ |
+| | AUTH-RF-12 | token ที่ sign ถูกต้องแต่ไม่มี `sid` (ออกก่อนมีระบบ session) ถูกปฏิเสธ |
 
 ### 4.3 `auth/token-security.spec.ts`
 
@@ -155,7 +155,7 @@
 | CAT-VAL-PATH | ID ที่ไม่ใช่จำนวนเต็มบวกถูกปฏิเสธ |
 | CAT-ERR-404 | ID ที่ถูกรูปแบบแต่ไม่มีอยู่ได้ 404 แยกจาก ID ผิดรูปแบบ |
 | SYS-API-001 | `X-Request-Id` ที่ถูกต้องถูกส่งกลับใน response |
-| SYS-API-002 | ไม่มีหรือรูปแบบผิดของ `X-Request-Id` ถูกแทนด้วย ID ที่สร้างใหม่ |
+| SYS-API-002 | ถ้าไม่ส่ง `X-Request-Id` หรือส่งมาผิดรูปแบบ ระบบสร้าง ID ให้ใหม่ |
 | SYS-API-003 | `X-User-Id` ที่ client ส่งมาไม่สามารถแทน identity จาก token ได้ |
 
 ### 4.5 `purchases/validation.spec.ts`
@@ -174,7 +174,7 @@
 | ID | สิ่งที่ตรวจ |
 |---|---|
 | PUR-API-READ-001 | `GET /api/wallet` ได้ resource ตามที่กำหนดเท่านั้น |
-| PUR-API-READ-002 | `GET /api/inventory` มี shape ปิดตามสเปก รวมกรณีว่าง |
+| PUR-API-READ-002 | `GET /api/inventory` มี field ตรงตามสเปก ไม่ขาดไม่เกิน รวมกรณีรายการว่าง |
 | PUR-API-READ-003 | `GET /api/purchases` คืน DTO ที่เสถียรและ paginated |
 | PUR-API-READ-006 | `GET /api/purchases` ใช้ pagination ค่าเริ่มต้นตามเอกสาร |
 | PUR-API-READ-004 | purchase history รองรับขอบ pagination เดียวกับ catalog |
@@ -191,7 +191,7 @@
 
 | ไฟล์ | ID | สิ่งที่ตรวจ |
 |---|---|---|
-| `auth/auth.spec.ts` | INT-AUTH-001 | endpoint current-user รับ access token ที่ลงลายมือถูกต้อง |
+| `auth/auth.spec.ts` | INT-AUTH-001 | endpoint current-user รับ access token ที่ sign ถูกต้อง |
 | | INT-AUTH-002 | endpoint current-user ปฏิเสธ token ที่หายไปหรือผิด |
 | `catalog/detail.spec.ts` | INT-CAT-DETAIL-001 | catalog detail ตอบ listing ภายในที่ถูกต้อง |
 | | INT-CAT-DETAIL-002 | แยก ID ผิด, Pokémon ที่ไม่มี และ identity ที่หายไป |
@@ -208,7 +208,7 @@
 | | INT-CHECKOUT-007 | bag สองอันที่สินค้าเดียวกันแต่ลำดับสลับกันทั้งคู่ commit ได้ (ไม่เกิด deadlock) |
 | | INT-CHECKOUT-008 | คำขอเหมือนกันสองคำขอพร้อมกัน commit ครั้งเดียว คำขอที่สองได้คำตอบเดิม |
 | | INT-CHECKOUT-009 | checkout ที่ถูกปฏิเสธคืน checkoutId ให้ใช้ได้เมื่อแก้สาเหตุแล้ว |
-| | INT-CHECKOUT-010 | ตรวจตามเฟสทั้ง bag: KYC ผิดในรายการที่สองชนะ stock ผิดในรายการแรก |
+| | INT-CHECKOUT-010 | ระบบตรวจทีละขั้นให้ครบทั้ง bag ถ้ารายการแรก stock ไม่พอ และรายการที่สองไม่ผ่าน KYC ต้องได้ error ของ KYC |
 | | INT-CHECKOUT-011 | bag ที่มีทั้ง Pokémon และ item commit ทั้งสองรายการพร้อมกัน |
 | | INT-CHECKOUT-012 | bag 21 รายการถูกปฏิเสธก่อนมีการเขียนข้อมูล (จำกัด 20) |
 | | INT-CHECKOUT-013 | bag 20 รายการพอดี commit ทุกรายการ |
@@ -304,7 +304,7 @@
 | KYC-BUY-006 | ระดับ 2 ซื้อ item ระดับ Master ได้ |
 | KYC-BUY-007 | บัญชีที่รอตรวจสอบซื้อ Pokémon ไม่ได้ (403 `KYC_PENDING_REVIEW`) |
 | KYC-BUY-008 | บัญชีที่รอตรวจสอบซื้อ item ไม่ได้ |
-| KYC-BUY-009 | สถานะรอตรวจสอบชนะระดับที่เพียงพอ (ระดับ 1 ที่รอตรวจสอบยังถูกปฏิเสธ) |
+| KYC-BUY-009 | บัญชีที่รอตรวจสอบซื้อไม่ได้ แม้ระดับ KYC จะถึง (ระดับ 1 ที่รอตรวจสอบยังถูกปฏิเสธ) |
 | KYC-BUY-010 | บัญชีที่ถูกปฏิเสธ (ระดับ 0) ซื้อ Pokémon ไม่ได้ |
 
 ### 8.2 `kyc/submission.spec.ts` (การส่งเอกสาร)
@@ -330,7 +330,7 @@
 
 | ID | สิ่งที่ตรวจ |
 |---|---|
-| KYC-DOWN-001 | KYC ล่มทำให้การซื้อ fail แบบปิด (503) และไม่มีการเปลี่ยนแปลงข้อมูล |
+| KYC-DOWN-001 | เมื่อ KYC ล่ม ระบบไม่ยอมให้ซื้อ (503) และไม่มีการเปลี่ยนแปลงข้อมูล |
 | KYC-DOWN-002 | KYC ล่มทำให้ account-info ตอบ 200 โดย `kyc` เป็น null และ `/api/kyc/status` ตอบ 503 |
 
 ### 8.5 `kyc/concurrency-safety.spec.ts` (การแข่งขันพร้อมกัน)
@@ -361,7 +361,7 @@
 | | PROFILE-UI-004 | Settings ขอให้ผู้เยี่ยมชมที่ยังไม่ได้ sign-in เข้าสู่ระบบ และ `/profile` นำไป Settings |
 | | WALLET-UI-001 | ผู้ใช้ที่ไม่มีบัตรที่บันทึกไว้จ่ายด้วยบัตรใหม่โดยไม่บันทึกบัตร |
 | | WALLET-UI-002 | ช่องจำนวนเงินรับเฉพาะจำนวนเต็มภายในขอบเขต |
-| | WALLET-UI-003 | บัตรทดสอบ 4000 0000 0000 0002 ถูกปฏิเสธเมื่อเก็บเงิน และแสดงการปฏิเสธในลิ้นชัก |
+| | WALLET-UI-003 | บัตรทดสอบ 4000 0000 0000 0002 ถูกปฏิเสธเมื่อเก็บเงิน และแสดงการปฏิเสธใน drawer |
 | | WALLET-UI-004 | เลขบัตรที่ถูกต้องตามรูปแบบแต่ไม่อยู่ในรายการทดสอบ ถูกปฏิเสธพร้อมข้อความชัดเจน |
 | | WALLET-UI-005 | เลขบัตรที่ check digit ผิดถูกปฏิเสธก่อนถึงขั้นรหัสยืนยัน |
 | | WALLET-UI-006 | เพิ่มบัตรจากหน้า wallet ได้โดยไม่ต้องเติมเงิน |
@@ -401,7 +401,7 @@
 
 **จุดประสงค์:** ตรวจการจัดส่งเมื่อ provider มีปัญหา ได้แก่ retry, timeout, lease ของ worker, การกู้คืน และการกระจายงาน
 
-**Project `shipping`** ต้องรัน `real-state-setup` ก่อน และตามที่เอกสาร README ระบุ ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ที่รันอยู่จะแย่งงานจากเทส ทำให้บางเคสแกว่ง
+**Project `shipping`** ต้องรัน `real-state-setup` ก่อน และตามที่เอกสาร README ระบุ ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ที่รันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง)
 
 ไฟล์ `shipping/shipping.spec.ts` มีเทสที่ตั้งชื่อด้วยหมายเลข:
 
@@ -414,7 +414,7 @@
 | 6 | timeout ที่ไม่แน่นอน การ retry ใช้ purchaseId เดิมและไม่สร้าง shipment ซ้ำที่ provider |
 | 7 | ครบจำนวนความพยายามสูงสุด shipment กลายเป็น FAILED และไม่ retry ไม่รู้จบ |
 | 8 | shipment ที่ถึงกำหนดหลายรายการถูกประมวลผลเป็นชุดที่มีขอบเขต |
-| 9 | worker สองตัวทับซ้อนกัน lease lock ป้องกันการ claim ซ้ำ |
+| 9 | worker สองตัวทำงานพร้อมกัน lease lock ป้องกันการ claim ซ้ำ |
 | 10 | worker ที่ crash ไป lease ที่หมดอายุทำให้งานถูก claim ใหม่ได้ |
 | 11 | การแยกสิทธิ์ตามเจ้าของ ผู้ใช้ไม่สามารถ query shipment ของคนอื่นได้ |
 | 12 | ตรวจ validation: UUID ผิดรูปแบบ, ไม่มี auth และ purchase ที่ไม่มี |
@@ -422,7 +422,7 @@
 | 14 | provider ล่มนานเกิน maxAttempts เมื่อ provider กลับมา worker กู้ shipment FAILED เอง |
 | 15 | provider ยังล่ม worker ส่ง probe เพียงหนึ่งคำขอ ไม่ใช่หนึ่งคำขอต่อ shipment ที่ค้าง |
 | 16 | ข้อผิดพลาดถาวร (4xx) ไม่ถูกนำกลับมาทำงานอีก |
-| 17 | การ sync สถานะการจัดส่งหมุนเวียนระหว่าง shipment ไม่ให้ batch limit ทำให้บางรายการอดตลอดไป |
+| 17 | การ sync สถานะการจัดส่งวนให้ครบทุก shipment แม้มี batch limit จึงไม่มีรายการที่ไม่ถูก sync เลย |
 | 18 | checkout สองรายการสร้าง shipment สองรายการ และแต่ละรายการได้เลขพัสดุของตัวเอง |
 | 19 | provider ล่มหลัง checkout ทั้งสองรายการรอ retry แล้วกู้คืนได้โดยไม่ต้อง checkout ใหม่ |
 
@@ -436,107 +436,11 @@
 
 **ก่อนรัน:** ต้องมี stack, RabbitMQ และ notification-provider-mock ทำงานอยู่ ชุด `notifications` (API) ต้องรัน `real-state-setup` ก่อน ชุด `notifications-ui` ใช้เว็บที่ `WEB_BASE_URL`
 
-### 11.1 ตารางสรุปผล
+### 11.1 ลำดับการทำงานและคำศัพท์
 
-ผลใน naive เป็นผลที่บันทึกไว้ใน spec 13 หัวข้อ 17 เมื่อ 2026-11-28 ยังไม่ได้รันซ้ำในเอกสารนี้
-
-| ID | ทดสอบอะไร (ย่อ) | hardened | naive |
-|---|---|---|---|
-| NOI-001 | checkout ได้หนึ่ง inbox entry และหนึ่งการส่งไป provider | ผ่าน | ผ่าน |
-| NOI-002 | ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ | ผ่าน | แดง |
-| NOI-003 | event เดียวกันถูกส่งมาสองครั้ง ได้ inbox entry เดียว | ผ่าน | แดง |
-| NOI-004 | consumer ที่ถูก kill ระหว่างส่ง ไม่ทำให้ข้อความหาย | ผ่าน | แดง |
-| NOI-005 | backlog ถูกระบายตามอัตราที่ตั้ง ไม่พุ่งทีเดียว | ผ่าน | แดง |
-| NOI-006 | event ที่เกิน TTL ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider | ผ่าน | แดง |
-| NOI-007 | shipment หลายสถานะของคำสั่งซื้อเดียว ส่งครั้งเดียวด้วยสถานะล่าสุด | ผ่าน | แดง |
-| NOI-008 | poison message ถูกส่งไป dead-letter queue และ event ถัดไปยังถูกส่ง | ผ่าน | แดง |
-| NOI-009 | checkout สำเร็จขณะ RabbitMQ ล่ม และการแจ้งเตือนมาถึงหลังบริการกลับ | ผ่าน | ผ่าน |
-| NOI-010 | การซื้อเพิ่มจำนวนที่ยังไม่อ่าน การอ่านล้างจำนวน และยังเก็บรายการไว้ (UI) | ผ่าน | ผ่าน |
-| NOI-011 | shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่ง inbox entry พร้อมจำนวน | ผ่าน (ไม่อยู่ในสเปก ดูหัวข้อ 15) | ไม่ได้ระบุ |
-
-### 11.2 รายละเอียดแต่ละเทส
-
-**NOI-001 การ checkout สร้างผลลัพธ์ที่ถูกต้องครั้งเดียว**
-- คำสั่ง: `npm run test:notifications`
-- ขั้นตอน: ทำ checkout หนึ่งครั้ง แล้วตรวจจำนวน inbox entry และจำนวนการส่งไป provider
-- ผลที่คาด: หนึ่ง inbox entry และหนึ่งการส่ง ทั้งสองโหมด
-- เหตุที่สำคัญ: เป็นเส้นฐาน (baseline) ถ้าเทสนี้แดง ปัญหาอาจอยู่ที่ outbox หรือ provider ไม่ใช่กลไกป้องกันซ้ำ
-
-**NOI-002 ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ**
-- ขั้นตอน: จำลองกรณีที่ข้อความถึง provider แล้วแต่ response หาย ทำให้ผู้ส่งเข้าใจว่า fail และส่งซ้ำ
-- ผลใน hardened: provider ได้รับหนึ่งครั้งเพราะส่ง `Idempotency-Key` (`eventId`) และ provider กันซ้ำได้
-- ผลใน naive: provider ได้ข้อความซ้ำสองครั้ง และ `idempotencyKey` เป็น null ทั้งคู่
-- สิ่งที่บอกเรื่องระบบจริง: retry โดยไม่มี idempotency key ทำให้ผู้ใช้ได้รับการแจ้งเตือนซ้ำ
-
-**NOI-003 event ซ้ำไม่ทำให้ inbox ซ้ำ**
-- ขั้นตอน: ส่ง event เดียวกัน (eventId เดียวกัน) สองครั้งเข้า consumer
-- ผลใน hardened: inbox มีหนึ่งแถว เพราะตรวจ `eventId` กับตาราง `processed_events` และ id ของ inbox คำนวณจาก `eventId`
-- ผลใน naive: inbox มีสองแถว
-
-**NOI-004 consumer ที่ถูก kill ไม่ทำให้ข้อความหาย**
-- ขั้นตอน: kill container ของ notification-service ระหว่างการส่ง แล้วเริ่มใหม่ (ควบคุมผ่าน `docker` ตามค่า `CONTAINER_ENGINE`)
-- ผลใน hardened: ข้อความยังอยู่และถูกส่งหลังเริ่มใหม่ เพราะ ack หลังบันทึกเท่านั้น
-- ผลใน naive: ack ทันทีที่รับข้อความ ข้อความจึงหาย provider ไม่เคยได้รับ (`accepted` เป็น 0 หลัง restart)
-
-**NOI-005 backlog ถูกระบายตามอัตรา**
-- ขั้นตอน: ส่ง event จำนวนหนึ่ง (lab ใช้ 12 event แทน 50 ตามบันทึกใน spec 13 หัวข้อ 16) แล้ววัดอัตราการส่งสูงสุดต่อวินาที
-- ผลใน hardened: อัตราไม่เกินค่าที่ตั้งผ่าน token bucket (เสนอ 5 ข้อความต่อวินาที)
-- ผลใน naive: ส่งทั้งชุดพร้อมกัน peak ต่อวินาทีเกิน 5
-
-**NOI-006 event ที่เกิน TTL ไม่ถูกส่ง**
-- ขั้นตอน: สร้าง event ที่ `occurredAt` ย้อนหลังเกิน TTL (TTL วัดจาก `occurredAt` ไม่ใช่เวลาที่เข้าคิว)
-- ผลใน hardened: event ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider และสถานะเป็น EXPIRED
-- ผลใน naive: ข้อความที่เกิน TTL ยังถูกลองส่ง (UNAVAILABLE ซ้ำ ไม่มี EXPIRED)
-
-**NOI-007 shipment หลายสถานะถูกรวม**
-- ขั้นตอน: เปลี่ยนสถานะ shipment ของคำสั่งซื้อเดียวหลายครั้งขณะที่ผู้ใช้ยังไม่ได้รับการแจ้งเตือน
-- ผลใน hardened: provider ได้สถานะล่าสุดเพียงหนึ่งครั้ง (coalescing ทำเฉพาะ event ที่เป็นสถานะล่าสุดของสิ่งเดียวกัน)
-- ผลใน naive: provider ได้ shipment ครบทั้งสามสถานะ ไม่ใช่สถานะล่าสุดอย่างเดียว
-- หมายเหตุ: คำสั่งซื้อและการเติมเงินเป็นข้อเท็จจริงที่ต้องแจ้งทุกครั้ง จึงไม่ถูก coalesce
-
-**NOI-008 poison message**
-- ขั้นตอน: ส่งข้อความที่ประมวลผลไม่ได้เข้าไปในคิว แล้วส่ง event ปกติตามมา
-- ผลใน hardened: poison message ถูกย้ายไป `notifications.dlq` และ event ถัดไปยังถูกส่ง
-- ผลใน naive: poison ค้าง consumer ทำให้ event ปกติไม่ถูกประมวลผล
-
-**NOI-009 checkout ขณะ RabbitMQ ล่ม**
-- ขั้นตอน: หยุด RabbitMQ แล้วทำ checkout แล้วเริ่ม RabbitMQ ใหม่
-- ผลที่คาด (ทั้งสองโหมด): checkout สำเร็จ เพราะ outbox เขียนในทรานแซกชันเดียวกับธุรกิจ และการแจ้งเตือนมาถึงหลังบริการกลับ
-- สิ่งที่บอกเรื่องระบบจริง: การล่มของ broker ไม่ควรทำให้การขาย fail
-
-**NOI-010 กระดิ่งและ inbox บนเว็บ (`notifications-ui`)**
-- ขั้นตอน: ซื้อสินค้า ตรวจจำนวนที่ยังไม่อ่านบนกระดิ่ง เปิดรายการ แล้วกด "อ่านแล้ว"
-- ผลที่คาด: จำนวนเพิ่มหลังซื้อ การอ่านล้างจำนวนแต่ยังเก็บรายการไว้
-- ต้องใช้: เว็บที่ `WEB_BASE_URL` หรือ dev server
-
-**NOI-011 shipment หลายรายการของ checkout เดียว**
-- ขั้นตอน: checkout หลายรายการที่มี shipment หลายรายการ แล้วตรวจว่า inbox แสดงเป็นหนึ่ง entry พร้อมจำนวน และการอ่านอ่านทั้งกลุ่ม
-- หมายเหตุ: เทสนี้อยู่ในไฟล์เทสแต่ไม่อยู่ในรายการ NOI-001 ถึง NOI-010 ของ spec 13 (ดูหัวข้อ 15)
-
-### 11.3 ข้อจำกัดของ NOI-005 และวิธีดูค่าด้วยตัวเอง
-
-**NOI-005 ลัดขั้นตอนหลายส่วน** เทสนี้ไม่ได้ทำการซื้อจริง
-- ไม่ผ่าน `POST /api/checkouts` จึงไม่มีการตรวจ stock, KYC หรือยอดเงิน
-- ไม่ผ่าน outbox และ relay เทสสร้าง envelope เองด้วย `lab.makeEnvelope` แล้ว publish เข้า RabbitMQ ตรง ๆ
-- ข้อมูลคำสั่งซื้อมาจาก `lab.newOrderData()` ไม่ใช่ purchase ที่เกิดขึ้นจริง
-- ใช้ 12 event เพราะ TTL ของ lab สั้นมาก (ดูหัวข้อ 11.2 และ spec 13 หัวข้อ 16)
-
-ผลที่เทสนี้พิสูจน์ได้มีขอบเขตแคบ คือ consumer ในโหมด naive ไม่จำกัดอัตราตอน drain backlog ไม่ได้พิสูจน์ว่าการซื้อจริงหลายรอบจะทะลักในลักษณะเดียวกัน
-
-**rate limit อยู่ฝั่ง consumer** ค่าที่จำกัดคืออัตราที่ notification-service ส่งไป provider ไม่เกี่ยวกับจำนวนคำสั่งซื้อที่ผู้ใช้ทำ การซื้อหลายรอบไม่ได้ทำให้ rate limit ถูกเกิน
-
-**ดูค่าจาก provider mock** (พอร์ต 4007 เปิดอยู่บนเครื่อง)
-- `GET http://localhost:4007/__test/stats` คืน `mode`, `received`, `accepted`, `duplicatesByKey`, `rejectedByRateLimit` และ `peakPerSecond`
-- `GET http://localhost:4007/__test/deliveries` คืนรายการที่ provider ได้รับ พร้อม `eventId`, `idempotencyKey` และ `receipts`
-- ค่าเหล่านี้สะสมจนกว่าจะ reset ก่อนวัดรอบใหม่ควรตรวจว่า provider ถูก reset หรือยัง ไม่เช่นนั้นค่าจากรอบก่อนจะปนเข้ามา
-
-**ดูค่าจาก notification-service** (พอร์ต 4006)
-- `GET http://localhost:4006/metrics` มี counter `notifications_provider_attempts_total` แยกตาม mode และ outcome รวมถึง `notifications_expired_total`, `notifications_coalesced_total` และ `notifications_dead_lettered_total`
-- ถ้าเปิด `make observe` สามารถดูกราฟได้ที่ Grafana พอร์ต `GRAFANA_HOST_PORT` (ค่าเริ่มต้น 4300)
-
-**สิ่งที่ยังไม่มีในชุดเทส** ยังไม่มีเทสหรือสคริปต์ที่ยิง checkout เป็นชุดขณะ provider ล่ม แล้ววัด `peakPerSecond` หลัง provider กลับมา ถ้าต้องการหลักฐานที่ใกล้การใช้งานจริง ต้องเพิ่มส่วนนี้ก่อน
-
-### 11.4 คำอธิบายเพิ่มเติมสำหรับผู้อ่านที่ไม่คุ้นกับ messaging
+**สองโหมดของ lab**
+- `hardened`: เปิดมาตรการป้องกันครบ เทสทุกตัวต้องผ่าน
+- `naive`: ปิดมาตรการป้องกัน ใช้ดูว่าเทสจับปัญหาได้จริงไหม (วิธีรันอยู่ในหัวข้อ 14.1)
 
 **ลำดับจากการซื้อถึงการแจ้งเตือน**
 1. ผู้ใช้ซื้อ PokéMart API เขียน event ลงตาราง `outbox_events` ในทรานแซกชันเดียวกับการซื้อ ถ้าซื้อไม่สำเร็จ event ก็ไม่ถูกสร้าง
@@ -559,23 +463,121 @@
 - **DLQ (dead-letter queue)**: คิวสำหรับข้อความที่ประมวลผลไม่ได้ เพื่อไม่ให้บล็อกคิวหลัก
 - **poison message**: ข้อความที่ทำให้ consumer fail ทุกครั้งที่ลองประมวลผล
 
-**วิธีอ่านผลเทส**
-- เทสเส้นฐาน (NOI-001, 009, 010, 011) ควรผ่านทั้งสองโหมด ถ้าแดง ปัญหาไม่ได้อยู่ที่กลไกป้องกัน แต่อยู่ที่เส้นทางพื้นฐาน
-- ใน naive เทส NOI-002 ถึง 008 ควรแดง แปลว่าเทสจับปัญหาได้จริง
-- ถ้า hardened แดงในเทสกลุ่มนี้ แปลว่ากลไกป้องกันมีข้อบกพร่อง ต้องตรวจโค้ด
+### 11.2 ตารางสรุปผล
 
-**เทสทีละตัวแบบอ่านง่าย**
-- **NOI-001**: checkout ครั้งเดียวควรได้หนึ่งรายการและหนึ่งการส่ง ใช้เป็นเส้นฐาน
-- **NOI-002**: provider ตอบช้า ผู้ส่งจึงลองใหม่ ถ้าไม่มี key provider จะนับเป็นสองครั้ง
-- **NOI-003**: broker ส่ง event เดิมซ้ำ inbox ต้องมีแถวเดียว
-- **NOI-004**: consumer ตายกลางทาง ข้อความต้องไม่หายและส่งได้หลังเริ่มใหม่
-- **NOI-005**: provider กลับมาหลังมี backlog อัตราต้องไม่เกินค่าที่ตั้ง (ดูหัวข้อ 11.3 เกี่ยวกับสิ่งที่เทสนี้ลัดไว้)
-- **NOI-006**: event ที่เกิน TTL ต้องไม่ถูกส่ง แต่ยังอยู่ใน inbox
-- **NOI-007**: shipment หลายสถานะให้ส่งเฉพาะสถานะล่าสุด ไม่รวมคำสั่งซื้อและการเติมเงินที่ต้องแจ้งทุกครั้ง
-- **NOI-008**: poison message ต้องถูกย้ายไป DLQ และ event ถัดไปต้องยังถูกส่ง
-- **NOI-009**: RabbitMQ ล่มตอน checkout ต้องไม่ทำให้การขาย fail และการแจ้งเตือนจะมาถึงหลังบริการกลับ
-- **NOI-010**: กระดิ่งแสดงจำนวนที่ยังไม่อ่าน และการอ่านล้างจำนวนแต่เก็บรายการไว้
-- **NOI-011**: shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่งรายการพร้อมจำนวน (อยู่นอกสเปก ดูหัวข้อ 15)
+ผลใน naive เป็นผลที่บันทึกไว้ใน spec 13 หัวข้อ 17 เมื่อ 2026-11-28 ตอนเขียนคู่มือนี้ไม่ได้รันซ้ำ
+
+| ID | ทดสอบอะไร (ย่อ) | hardened | naive |
+|---|---|---|---|
+| NOI-001 | checkout ได้หนึ่ง inbox entry และหนึ่งการส่งไป provider | ผ่าน | ผ่าน |
+| NOI-002 | ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ | ผ่าน | ไม่ผ่าน |
+| NOI-003 | event เดียวกันถูกส่งมาสองครั้ง ได้ inbox entry เดียว | ผ่าน | ไม่ผ่าน |
+| NOI-004 | consumer ที่ถูก kill ระหว่างส่ง ไม่ทำให้ข้อความหาย | ผ่าน | ไม่ผ่าน |
+| NOI-005 | backlog ถูกระบายตามอัตราที่ตั้ง ไม่พุ่งทีเดียว | ผ่าน | ไม่ผ่าน |
+| NOI-006 | event ที่เกิน TTL ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider | ผ่าน | ไม่ผ่าน |
+| NOI-007 | shipment หลายสถานะของคำสั่งซื้อเดียว ส่งครั้งเดียวด้วยสถานะล่าสุด | ผ่าน | ไม่ผ่าน |
+| NOI-008 | poison message ถูกส่งไป dead-letter queue และ event ถัดไปยังถูกส่ง | ผ่าน | ไม่ผ่าน |
+| NOI-009 | checkout สำเร็จขณะ RabbitMQ ล่ม และการแจ้งเตือนมาถึงหลังบริการกลับ | ผ่าน | ผ่าน |
+| NOI-010 | การซื้อเพิ่มจำนวนที่ยังไม่อ่าน การอ่านล้างจำนวน และยังเก็บรายการไว้ (UI) | ผ่าน | ผ่าน |
+| NOI-011 | shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่ง inbox entry พร้อมจำนวน | ผ่าน (ไม่อยู่ในสเปก ดูหัวข้อ 15) | ไม่ได้ระบุ |
+
+**วิธีอ่านผลเทส**
+- เทส baseline (NOI-001, 009, 010, 011) ใช้ตรวจเส้นทางพื้นฐาน NOI-001, 009 และ 010 ต้องผ่านทั้งสองโหมด ถ้าไม่ผ่าน ปัญหาไม่ได้อยู่ที่กลไกป้องกัน แต่อยู่ที่เส้นทางพื้นฐาน
+- ใน `naive` เทส NOI-002 ถึง 008 ต้องไม่ผ่าน แปลว่าเทสจับปัญหาได้จริง
+- ถ้าเทสกลุ่มนี้ไม่ผ่านใน `hardened` แปลว่ากลไกป้องกันมี bug ต้องตรวจโค้ด
+
+### 11.3 รายละเอียดแต่ละเทส
+
+**NOI-001 การ checkout สร้างผลลัพธ์ที่ถูกต้องครั้งเดียว**
+- สรุป: checkout ครั้งเดียวควรได้หนึ่งรายการและหนึ่งการส่ง
+- คำสั่ง: `npm run test:notifications`
+- ขั้นตอน: ทำ checkout หนึ่งครั้ง แล้วตรวจจำนวน inbox entry และจำนวนการส่งไป provider
+- ผลที่คาด: หนึ่ง inbox entry และหนึ่งการส่ง ทั้งสองโหมด
+- เหตุที่สำคัญ: เป็น baseline ถ้าเทสนี้ไม่ผ่าน ปัญหาอาจอยู่ที่ outbox หรือ provider ไม่ใช่กลไกป้องกันซ้ำ
+
+**NOI-002 ambiguous timeout ไม่ทำให้ผู้ใช้ได้รับซ้ำ**
+- สรุป: provider ตอบช้า ผู้ส่งจึงลองใหม่ ถ้าไม่มี key provider จะนับเป็นสองครั้ง
+- ขั้นตอน: จำลองกรณีที่ข้อความถึง provider แล้วแต่ response หาย ทำให้ผู้ส่งเข้าใจว่า fail และส่งซ้ำ
+- ผลใน hardened: provider ได้รับหนึ่งครั้งเพราะส่ง `Idempotency-Key` (`eventId`) และ provider กันซ้ำได้
+- ผลใน naive: provider ได้ข้อความซ้ำสองครั้ง และ `idempotencyKey` เป็น null ทั้งคู่
+- สิ่งที่บอกเรื่องระบบจริง: retry โดยไม่มี idempotency key ทำให้ผู้ใช้ได้รับการแจ้งเตือนซ้ำ
+
+**NOI-003 event ซ้ำไม่ทำให้ inbox ซ้ำ**
+- สรุป: broker ส่ง event เดิมซ้ำ inbox ต้องมีแถวเดียว
+- ขั้นตอน: ส่ง event เดียวกัน (eventId เดียวกัน) สองครั้งเข้า consumer
+- ผลใน hardened: inbox มีหนึ่งแถว เพราะตรวจ `eventId` กับตาราง `processed_events` และ id ของ inbox คำนวณจาก `eventId`
+- ผลใน naive: inbox มีสองแถว
+
+**NOI-004 consumer ที่ถูก kill ไม่ทำให้ข้อความหาย**
+- สรุป: consumer ตายกลางทาง ข้อความต้องไม่หายและส่งได้หลังเริ่มใหม่
+- ขั้นตอน: kill container ของ notification-service ระหว่างการส่ง แล้วเริ่มใหม่ (ควบคุมผ่าน `docker` ตามค่า `CONTAINER_ENGINE`)
+- ผลใน hardened: ข้อความยังอยู่และถูกส่งหลังเริ่มใหม่ เพราะ ack หลังบันทึกเท่านั้น
+- ผลใน naive: ack ทันทีที่รับข้อความ ข้อความจึงหาย provider ไม่เคยได้รับ (`accepted` เป็น 0 หลัง restart)
+
+**NOI-005 backlog ถูกระบายตามอัตรา**
+- สรุป: provider กลับมาหลังมี backlog อัตราต้องไม่เกินค่าที่ตั้ง (ดูหัวข้อ 11.4 เกี่ยวกับสิ่งที่เทสนี้ข้ามไป)
+- ขั้นตอน: ส่ง event จำนวนหนึ่ง (lab ใช้ 12 event แทน 50 ตามบันทึกใน spec 13 หัวข้อ 16) แล้ววัดอัตราการส่งสูงสุดต่อวินาที
+- ผลใน hardened: อัตราไม่เกินค่าที่ตั้งผ่าน token bucket (เสนอ 5 ข้อความต่อวินาที)
+- ผลใน naive: ส่งทั้งชุดพร้อมกัน peak ต่อวินาทีเกิน 5
+
+**NOI-006 event ที่เกิน TTL ไม่ถูกส่ง**
+- สรุป: event ที่เกิน TTL ต้องไม่ถูกส่ง แต่ยังอยู่ใน inbox
+- ขั้นตอน: สร้าง event ที่ `occurredAt` ย้อนหลังเกิน TTL (TTL วัดจาก `occurredAt` ไม่ใช่เวลาที่เข้าคิว)
+- ผลใน hardened: event ยังอยู่ใน inbox แต่ไม่ถูกส่งไป provider และสถานะเป็น EXPIRED
+- ผลใน naive: ข้อความที่เกิน TTL ยังถูกลองส่ง (UNAVAILABLE ซ้ำ ไม่มี EXPIRED)
+
+**NOI-007 shipment หลายสถานะถูกรวม**
+- สรุป: shipment หลายสถานะให้ส่งเฉพาะสถานะล่าสุด ไม่รวมคำสั่งซื้อและการเติมเงินที่ต้องแจ้งทุกครั้ง
+- ขั้นตอน: เปลี่ยนสถานะ shipment ของคำสั่งซื้อเดียวหลายครั้งขณะที่ผู้ใช้ยังไม่ได้รับการแจ้งเตือน
+- ผลใน hardened: provider ได้สถานะล่าสุดเพียงหนึ่งครั้ง (coalescing ทำเฉพาะ event ที่เป็นสถานะล่าสุดของสิ่งเดียวกัน)
+- ผลใน naive: provider ได้ shipment ครบทั้งสามสถานะ ไม่ใช่สถานะล่าสุดอย่างเดียว
+- หมายเหตุ: คำสั่งซื้อและการเติมเงินเป็นข้อเท็จจริงที่ต้องแจ้งทุกครั้ง จึงไม่ถูก coalesce
+
+**NOI-008 poison message**
+- สรุป: poison message ต้องถูกย้ายไป DLQ และ event ถัดไปต้องยังถูกส่ง
+- ขั้นตอน: ส่งข้อความที่ประมวลผลไม่ได้เข้าไปในคิว แล้วส่ง event ปกติตามมา
+- ผลใน hardened: poison message ถูกย้ายไป `notifications.dlq` และ event ถัดไปยังถูกส่ง
+- ผลใน naive: consumer ติดอยู่กับ poison message ทำให้ event ปกติไม่ถูกประมวลผล
+
+**NOI-009 checkout ขณะ RabbitMQ ล่ม**
+- สรุป: RabbitMQ ล่มตอน checkout ต้องไม่ทำให้การขาย fail และการแจ้งเตือนจะมาถึงหลังบริการกลับ
+- ขั้นตอน: หยุด RabbitMQ แล้วทำ checkout แล้วเริ่ม RabbitMQ ใหม่
+- ผลที่คาด (ทั้งสองโหมด): checkout สำเร็จ เพราะ outbox เขียนในทรานแซกชันเดียวกับธุรกิจ และการแจ้งเตือนมาถึงหลังบริการกลับ
+- สิ่งที่บอกเรื่องระบบจริง: การล่มของ broker ไม่ควรทำให้การขาย fail
+
+**NOI-010 กระดิ่งและ inbox บนเว็บ (`notifications-ui`)**
+- สรุป: กระดิ่งแสดงจำนวนที่ยังไม่อ่าน และการอ่านล้างจำนวนแต่เก็บรายการไว้
+- ขั้นตอน: ซื้อสินค้า ตรวจจำนวนที่ยังไม่อ่านบนกระดิ่ง เปิดรายการ แล้วกด "อ่านแล้ว"
+- ผลที่คาด: จำนวนเพิ่มหลังซื้อ การอ่านล้างจำนวนแต่ยังเก็บรายการไว้
+- ต้องใช้: เว็บที่ `WEB_BASE_URL` หรือ dev server
+
+**NOI-011 shipment หลายรายการของ checkout เดียว**
+- สรุป: shipment หลายรายการของ checkout เดียวแสดงเป็นหนึ่งรายการพร้อมจำนวน (อยู่นอกสเปก ดูหัวข้อ 15)
+- ขั้นตอน: checkout หลายรายการที่มี shipment หลายรายการ แล้วตรวจว่า inbox แสดงเป็นหนึ่ง entry พร้อมจำนวน และการอ่านอ่านทั้งกลุ่ม
+- หมายเหตุ: เทสนี้อยู่ในไฟล์เทสแต่ไม่อยู่ในรายการ NOI-001 ถึง NOI-010 ของ spec 13 (ดูหัวข้อ 15)
+
+### 11.4 ข้อจำกัดของ NOI-005 และวิธีดูค่าด้วยตัวเอง
+
+**NOI-005 ข้ามหลายขั้นตอน** เทสนี้ไม่ได้ทำการซื้อจริง
+- ไม่ผ่าน `POST /api/checkouts` จึงไม่มีการตรวจ stock, KYC หรือยอดเงิน
+- ไม่ผ่าน outbox และ relay เทสสร้าง envelope เองด้วย `lab.makeEnvelope` แล้ว publish เข้า RabbitMQ ตรง ๆ
+- ข้อมูลคำสั่งซื้อมาจาก `lab.newOrderData()` ไม่ใช่ purchase ที่เกิดขึ้นจริง
+- ใช้ 12 event เพราะ TTL ของ lab สั้นมาก (ดูหัวข้อ 11.3 และ spec 13 หัวข้อ 16)
+
+ผลที่เทสนี้พิสูจน์ได้มีขอบเขตแคบ คือ consumer ในโหมด naive ไม่จำกัดอัตราตอน drain backlog ไม่ได้พิสูจน์ว่าการซื้อจริงหลายรอบจะส่งพุ่งพร้อมกันแบบเดียวกัน
+
+**rate limit อยู่ฝั่ง consumer** ค่าที่จำกัดคืออัตราที่ notification-service ส่งไป provider ไม่เกี่ยวกับจำนวนคำสั่งซื้อที่ผู้ใช้ทำ การซื้อหลายรอบไม่ได้ทำให้ rate limit ถูกเกิน
+
+**ดูค่าจาก provider mock** (พอร์ต 4007 เปิดอยู่บนเครื่อง)
+- `GET http://localhost:4007/__test/stats` คืน `mode`, `received`, `accepted`, `duplicatesByKey`, `rejectedByRateLimit` และ `peakPerSecond`
+- `GET http://localhost:4007/__test/deliveries` คืนรายการที่ provider ได้รับ พร้อม `eventId`, `idempotencyKey` และ `receipts`
+- ค่าเหล่านี้สะสมจนกว่าจะ reset ก่อนวัดรอบใหม่ควรตรวจว่า provider ถูก reset หรือยัง ไม่เช่นนั้นค่าจากรอบก่อนจะปนเข้ามา
+
+**ดูค่าจาก notification-service** (พอร์ต 4006)
+- `GET http://localhost:4006/metrics` มี counter `notifications_provider_attempts_total` แยกตาม mode และ outcome รวมถึง `notifications_expired_total`, `notifications_coalesced_total` และ `notifications_dead_lettered_total`
+- ถ้าเปิด `make observe` สามารถดูกราฟได้ที่ Grafana พอร์ต `GRAFANA_HOST_PORT` (ค่าเริ่มต้น 4300)
+
+**สิ่งที่ยังไม่มีในชุดเทส** ยังไม่มีเทสหรือสคริปต์ที่ยิง checkout เป็นชุดขณะ provider ล่ม แล้ววัด `peakPerSecond` หลัง provider กลับมา ถ้าต้องการหลักฐานที่ใกล้การใช้งานจริง ต้องเพิ่มส่วนนี้ก่อน
 
 ---
 
@@ -627,14 +629,14 @@
 
 ### 14.1 `make test-notifications-naive`
 
-**จุดประสงค์:** ทดสอบว่าชุด notification lab จับความผิดพลาดได้จริงหรือไม่ โดยให้ consumer ทำงานแบบ `naive` ซึ่งตัดมาตรการป้องกันออกทั้งหมด ผลที่คาดคือ NOI-002 ถึง NOI-008 ต้องแดง ถ้าเขียวแสดงว่าเทสนั้นไม่ได้วัดสิ่งที่ตั้งใจ
+**จุดประสงค์:** ทดสอบว่าชุด notification lab จับความผิดพลาดได้จริงหรือไม่ โดยให้ consumer ทำงานแบบ `naive` ซึ่งตัดมาตรการป้องกันออกทั้งหมด ผลที่คาดคือ NOI-002 ถึง NOI-008 ต้องไม่ผ่าน ถ้าผ่านแสดงว่าเทสนั้นไม่ได้วัดสิ่งที่ตั้งใจ
 
 **ขั้นตอนที่คำสั่งทำ:**
 1. ใช้ `docker-compose.naive.yml` ตั้ง `NOTIFY_MODE=naive` ให้ notification-service แล้วสร้าง container ใหม่
 2. รัน `npm run test:notifications`
 3. สร้าง notification-service ใหม่โดยไม่ใช้ override เพื่อกลับเป็น `hardened` ไม่ว่าผลจะเป็นอย่างไร
 
-**สิ่งที่ควรทราบ:** exit code ที่ไม่เป็น 0 ของคำสั่งนี้เป็นผลที่คาดไว้ ไม่ใช่ fail ของโปรเจกต์ CI ไม่ได้รันโหมดนี้
+**สิ่งที่ควรทราบ:** exit code ที่ไม่เป็น 0 ของคำสั่งนี้เป็นผลที่คาดไว้ ไม่ได้แปลว่าโปรเจกต์มีปัญหา CI ไม่ได้รันโหมดนี้
 
 ### 14.2 `SLOW_AUTH_TESTS=1`
 
@@ -664,5 +666,5 @@ npm run test:report
 2. **NOI-011 ไม่อยู่ในสเปก** ไฟล์ `tests/testCases/notifications/api.spec.ts` มี NOI-011 แต่ spec 13 ระบุเฉพาะ NOI-001 ถึง NOI-010 ควรเพิ่มในสเปกหรือระบุว่าเป็นเทสนอกสเปก
 3. **ผลใน naive ของ notification lab ยังไม่ได้รันซ้ำ** ตัวเลขในหัวข้อ 11 มาจากวันที่ 2026-11-28
 4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
-5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจแกว่ง
+5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจ flaky
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
