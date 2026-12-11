@@ -61,7 +61,7 @@ Start it with `make observe` (a Compose profile named `observability`, off by de
 |---|---|
 | Grafana | One provisioned dashboard, *PokéMart overview*, plus Explore. Anonymous admin access is enabled, which is why the port is bound to `127.0.0.1` only. |
 | Prometheus | Scrapes `GET /metrics` from the BFF (4001), PokéMart API (4000), shipping worker (4010) and notification service (4006) every 15 s. |
-| Loki | Receives logs pushed directly by the BFF, PokéMart API, shipping worker, shipping mock, KYC API and payment mock (`LOKI_URL=http://loki:3100`). Each service keeps writing stdout as before and also sends each line to Loki in batches. Labels: `service` and `level` (from `severity`). No Docker socket is involved, so it works the same under Podman. |
+| Loki | Receives logs pushed directly by the BFF, PokéMart API, shipping worker, shipping mock, KYC API and payment mock (`LOKI_URL=http://loki:3100`). Each service keeps writing stdout as before and also sends each line to Loki in batches. Labels: `service` and `level` (from `severity`). No Docker socket is involved: the service pushes its own logs. |
 
 **Metrics.** BFF and API record `http_request_duration_seconds` (method, route, status). `route` is the Express route pattern, for example `/api/pokemon/:id`, never the raw URL, and unmatched paths collapse into `unmatched`, so the number of time series stays bounded. The BFF also records `upstream_request_duration_seconds` and `upstream_request_failures_total` for its calls to the API. The worker has no API, so it reads the database at scrape time and reports `shipments_by_processing_status`, `shipments_by_delivery_status`, `top_ups_by_status`, a heartbeat, and `shipping_worker_metrics_db_up` (0 means the counts are stale because MySQL is unreachable). `/metrics` is an operational endpoint, not part of the OpenAPI contract, and is not logged.
 
@@ -124,7 +124,7 @@ The JWT secret and demo credentials above are local-only practice values. Tests 
 
 ## 14. Makefile command interface
 
-The Makefile is the documented entry point for common local workflows. It wraps real scripts and Podman Compose commands and contains no application logic. `make help` lists commands and describes destructive actions.
+The Makefile is the documented entry point for common local workflows. It wraps real scripts and Docker Compose commands and contains no application logic. `make help` lists commands and describes destructive actions.
 
 | Command | Intended behavior |
 |---|---|

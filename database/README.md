@@ -101,9 +101,9 @@ Existing volumes created before item catalog, KYC, or payment support needed `da
 
 ```
 # before: make db-migrate
-podman compose exec -T mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup-before-008.sql
+docker compose exec -T mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup-before-008.sql
 # on failure: restore, fix the cause, then run make db-migrate again
-podman compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < backup-before-008.sql
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < backup-before-008.sql
 ```
 
 The migration also stops (and the backup is the way back) if a purchase ID exists in both `purchases` and `item_purchases`, because the merged table's primary key rejects the duplicate. After a successful run, `make up` recreates `pokemart-api`, `shipping-worker` and `bff` so they run code that matches the new schema.

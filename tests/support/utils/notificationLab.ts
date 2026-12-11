@@ -80,7 +80,7 @@ export async function purgeQueue(queue: string): Promise<void> {
   }
 }
 
-/** Starts, stops or kills one compose service's container. Found by compose label, so Podman and Docker both work. */
+/** Starts, stops or kills one compose service's container. Found by compose label, so it works with any engine that sets that label. */
 export async function containerAction(service: 'notification-service' | 'rabbitmq', action: 'start' | 'stop' | 'kill'): Promise<void> {
   const engine = testConfig.containerEngine;
   const { stdout } = await run(engine, ['ps', '-a', '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}']);

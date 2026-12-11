@@ -138,7 +138,7 @@ Do not assert that purchase creation fails when Shipping is unavailable: in the 
 
 Scenarios NOI-001 to NOI-010 live in `tests/testCases/notifications/` (`api.spec.ts` for the outbox, broker, inbox and provider; `ui.spec.ts` for the bell on the web app). They run against the real stack: MySQL outbox, RabbitMQ, the notification service and the provider mock. The provider mock is the only source of "how many times was it really sent". A test never counts sends from an API response.
 
-Each scenario must pass in `hardened` and must behave as listed in [`13-notifications.md`](13-notifications.md) section 14 in `naive`. Run them with `make test-notifications` (hardened) and `make test-notifications-naive` (naive, restored to hardened afterwards). Some scenarios stop and start containers through the container engine (`CONTAINER_ENGINE`, Podman by default, Docker in CI). Those scenarios never touch containers they do not name.
+Each scenario must pass in `hardened` and must behave as listed in [`13-notifications.md`](13-notifications.md) section 14 in `naive`. Run them with `make test-notifications` (hardened) and `make test-notifications-naive` (naive, restored to hardened afterwards). Some scenarios stop and start containers through the container engine (`CONTAINER_ENGINE`, default `docker`). Those scenarios never touch containers they do not name.
 
 Shared-state rules for this suite:
 

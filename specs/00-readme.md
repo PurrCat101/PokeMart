@@ -19,7 +19,7 @@
 ## ความต้องการก่อนเริ่ม
 
 - Node.js และ npm (ใช้เวอร์ชัน LTS ที่รองรับ)
-- Podman พร้อม podman-compose และ GNU Make (ดูขั้นตอนใน README หัวข้อ Prerequisites)
+- Docker Desktop (มี `docker compose`) และ GNU Make (ดูขั้นตอนใน README หัวข้อ Prerequisites)
 - GNU Make เป็นตัวเลือก หากต้องการใช้คำสั่ง `make`
 
 ## เริ่มใช้งานบน Windows

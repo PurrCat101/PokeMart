@@ -48,16 +48,15 @@ flowchart LR
 
 ## เริ่มต้นใช้งาน
 
-**ต้องมี:** Node.js 22, Podman + `podman machine` + podman-compose (`python -m pip install --user podman-compose`) และ GNU Make
+**ต้องมี:** Node.js 22, Docker Desktop (มี `docker compose`) และ GNU Make
 
-หมายเหตุสำหรับ Windows:
+หมายเหตุ:
 
-- ตั้ง user environment variable `PODMAN_COMPOSE_PROVIDER` เป็น path ของ `podman-compose.exe` (เช่น `C:\Users\<ชื่อ>\AppData\Roaming\Python\Python310\Scripts\podman-compose.exe`) แล้วเปิด terminal ใหม่ ถ้าไม่ตั้ง `podman compose` จะไปเรียก Docker Desktop
-- เรียก `make` จาก **PowerShell** ไม่ใช่ Git Bash (Git Bash ทำให้ `podman` หา config ไม่เจอ)
-- ใช้ `make up` แทน `podman compose up --build` เพราะ build image ด้วย `podman build` ก่อน
+- `make up` build image ด้วย `docker build` ก่อน แล้วค่อยเปิด stack (ดู `Makefile`)
+- เรียก `make` จาก **PowerShell** ไม่ใช่ Git Bash: `make` ของ Git Bash ตั้ง `HOME` เป็น `/home/<ชื่อ>` ทำให้ Docker หา plugin `docker compose` ไม่เจอ (`unknown command: docker compose`)
 
 ```text
-podman machine start
+# เปิด Docker Desktop ให้ทำงานอยู่ก่อน
 copy .env.example .env      # macOS/Linux: cp .env.example .env  (MYSQL_HOST_PORT=4306 ต้องตรงกับ tests/configs/.env.test)
 npm ci
 npm run build
@@ -71,7 +70,7 @@ make ps
 curl http://localhost:4001/ready
 ```
 
-> Image ใช้โค้ดที่ compile แล้ว (`dist`) จึงต้องรัน `npm run build` ก่อน `make up` ทุกครั้งที่แก้ BFF/API และ `make up` ไม่สร้าง container ที่รันอยู่ใหม่ ให้ใช้ `podman compose up -d --force-recreate --no-deps <service>`
+> Image ใช้โค้ดที่ compile แล้ว (`dist`) จึงต้องรัน `npm run build` ก่อน `make up` ทุกครั้งที่แก้ BFF/API และ `make up` ไม่สร้าง container ที่รันอยู่ใหม่ ให้ใช้ `docker compose up -d --force-recreate --no-deps <service>`
 
 > ค่าใน `.env.example` ใช้ใน local เท่านั้น ห้ามใช้กับ shared/production หรือ commit `.env`
 
@@ -81,7 +80,7 @@ curl http://localhost:4001/ready
 
 | ลำดับ | คำสั่ง | รายละเอียด | การรันซ้ำ |
 |---|---|---|---|
-| 1 | `podman machine start` | เปิด Podman VM | ไม่จำเป็นหากเปิดอยู่แล้ว |
+| 1 | เปิด Docker Desktop | ให้ Docker engine ทำงาน | ไม่จำเป็นหากเปิดอยู่แล้ว |
 | 2 | `npm ci` และ `npm run build` | ติดตั้ง dependency และ compile `dist` ที่ใช้ใน image | ต้องรันใหม่หลังแก้โค้ด BFF หรือ API |
 | 3 | `make up` | build image, เปิด core stack, รัน Liquibase (schema และ seed), รอจน `/ready` ตอบ `ok` | รันซ้ำได้กับ stack ที่เปิดอยู่ |
 | 4 | `make observe` | เพิ่ม Grafana, Loki และ Prometheus ที่ `localhost:4300` | ไม่บังคับ ต้องทำก่อน `make test-observability` |
@@ -119,6 +118,8 @@ Invoke-RestMethod http://localhost:4001/api/wallet -Headers @{ Authorization = "
 Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `Authorization: Bearer <accessToken>` สำหรับ wallet, orders และการซื้อ (catalog อ่านได้โดยไม่ต้อง login) ไม่มี signup/reset password
 
 ## รันทดสอบ
+
+คู่มือการทดสอบฉบับเต็ม ครอบคลุมทุกคำสั่งและทุกเทส พร้อมสิ่งที่แต่ละเทสตรวจ อยู่ที่ [docs/test-guide.md](docs/test-guide.md)
 
 | Command | ตรวจสอบอะไร | ต้องมี |
 |---|---|---|
@@ -171,7 +172,7 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 
 GitHub Actions (`.github/workflows/ci.yml`) รันให้อัตโนมัติทุก PR เฉพาะส่วนที่ไม่ต้องใช้ฐานข้อมูล: typecheck ทุก service และ tests, lint ของ web และ `test:mocked` (WireMock) ส่วน `api`, `pokeapi`, `e2e`, `ui`, `shipping`, `kyc` ต้องใช้ stack จึงยังรันด้วยมือ (`make up` แล้วตามด้วยคำสั่งด้านบน)
 
-`make fresh` และ `make db-reset` ห้ามใช้กับ SIT/shared/production ห้ามใช้ `podman compose down` เปล่าๆ เพราะไม่หยุด service ของ profile `observability` ถ้าเห็น `ssh: handshake failed: EOF` ตอน `make down` ให้รันซ้ำ
+`make fresh` และ `make db-reset` ห้ามใช้กับ SIT/shared/production ห้ามใช้ `docker compose down` เปล่าๆ เพราะไม่หยุด service ของ profile `observability` ถ้าเห็น `ssh: handshake failed: EOF` ตอน `make down` ให้รันซ้ำ
 
 ## Purchase request และ retry
 

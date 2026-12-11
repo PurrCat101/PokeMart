@@ -65,7 +65,7 @@
 
 ## 2. ก่อนรันการทดสอบ
 
-1. เปิด Podman machine และ `make up` ตามลำดับใน [README](../README.md#ลำดับการเริ่มระบบ)
+1. เปิด Docker Desktop และ `make up` ตามลำดับใน [README](../README.md#ลำดับการเริ่มระบบ)
 2. ถ้าต้องการชุด observability ให้รัน `make observe` ก่อน
 3. ชุด `ui`, `kyc-ui`, `items-ui`, `notifications-ui` ต้องมีเว็บให้เข้าถึงได้ ที่ `http://localhost:4003` หรือตามค่า `WEB_BASE_URL` (Playwright จะไม่เปิด dev server ให้เองเมื่อกำหนด `WEB_BASE_URL`)
 4. WireMock ต้องรันที่ `localhost:8080` สำหรับ `test:mocked` (ดู `docker-compose.yml` และโฟลเดอร์ `wiremock/`)
@@ -474,7 +474,7 @@
 - ผลใน naive: inbox มีสองแถว
 
 **NOI-004 consumer ที่ถูก kill ไม่ทำให้ข้อความหาย**
-- ขั้นตอน: kill container ของ notification-service ระหว่างการส่ง แล้วเริ่มใหม่ (ควบคุมผ่าน `podman` หรือ `docker` ตามค่า `CONTAINER_ENGINE`)
+- ขั้นตอน: kill container ของ notification-service ระหว่างการส่ง แล้วเริ่มใหม่ (ควบคุมผ่าน `docker` ตามค่า `CONTAINER_ENGINE`)
 - ผลใน hardened: ข้อความยังอยู่และถูกส่งหลังเริ่มใหม่ เพราะ ack หลังบันทึกเท่านั้น
 - ผลใน naive: ack ทันทีที่รับข้อความ ข้อความจึงหาย provider ไม่เคยได้รับ (`accepted` เป็น 0 หลัง restart)
 

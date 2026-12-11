@@ -1,6 +1,6 @@
 /**
- * Sends this process's log lines straight to Loki, so logs no longer depend on the Docker socket
- * (Podman on Windows cannot mount it). Stdout logging is unchanged.
+ * Sends this process's log lines straight to Loki, so logs do not depend on a log agent reading
+ * container output through the Docker socket. Stdout logging is unchanged.
  *
  * Off unless LOKI_URL is set. Best effort: a dead Loki drops batches and says so once; it never slows
  * or breaks the service.

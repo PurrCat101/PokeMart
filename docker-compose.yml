@@ -180,7 +180,7 @@ services:
     ports:
       - "${RABBITMQ_HOST_PORT:-5672}:5672"
       - "${RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
-    # Podman for Windows: the image entrypoint writes the Erlang cookie as root (mode 0400) and then drops to the
+    # The image entrypoint writes the Erlang cookie as root (mode 0400) and then drops to the
     # rabbitmq user, which cannot read it (EACCES). Starting rabbitmq-server directly keeps it under the same user as the
     # cookie. Lab-only cookie value. No volume: `stop`/`start` keep queues in the container, `down` clears them.
     entrypoint: ["rabbitmq-server"]
