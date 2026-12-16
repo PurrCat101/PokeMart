@@ -1,52 +1,70 @@
-import mysql, { Pool } from 'mysql2/promise';
+import { finalizeTopUp } from './payments.js';
+import mysql, { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
-/** Recover only ambiguous top-ups. The provider id is deterministic in this lab. */
+// Leave live requests alone well beyond the provider's three-second timeout.
+const due = `next_attempt_at <= NOW(3) AND attempt_count < ?
+  AND (claimed_until IS NULL OR claimed_until <= NOW(3))
+  AND (status='UNKNOWN' OR (status='PENDING' AND created_at <= NOW(3) - INTERVAL 60 SECOND))`;
+
 export class PaymentRecoveryWorker {
-  private readonly pool: Pool;
-  private readonly baseUrl: string;
   private timer: NodeJS.Timeout | undefined;
+  private active?: Promise<void>;
 
-  constructor() {
-    this.baseUrl = (process.env.PAYMENT_BASE_URL ?? 'http://localhost:4004').replace(/\/$/, '');
-    this.pool = mysql.createPool({ host: process.env.MYSQL_HOST ?? 'localhost', port: Number(process.env.MYSQL_PORT ?? 3306), user: process.env.MYSQL_USER ?? 'pokemart_user', password: process.env.MYSQL_PASSWORD ?? 'change_me_for_local_development', database: process.env.MYSQL_DATABASE ?? 'pokemart_lab', connectionLimit: 3, timezone: 'Z' });
-  }
+  constructor(
+    private readonly pool: Pool = mysql.createPool({ host: process.env.MYSQL_HOST ?? 'localhost', port: Number(process.env.MYSQL_PORT ?? 3306), user: process.env.MYSQL_USER ?? 'pokemart_user', password: process.env.MYSQL_PASSWORD ?? 'change_me_for_local_development', database: process.env.MYSQL_DATABASE ?? 'pokemart_lab', connectionLimit: 3, timezone: 'Z' }),
+    private readonly baseUrl = (process.env.PAYMENT_BASE_URL ?? 'http://localhost:4004').replace(/\/$/, ''),
+    private readonly maxAttempts = Number(process.env.PAYMENT_MAX_ATTEMPTS ?? 10),
+  ) {}
+
   async start() {
-    // Existing database volumes need migration 005 before payment recovery can run.
-    // Do not take down the unrelated shipping worker while that deliberate migration is pending.
     await this.sweep();
     this.timer = setInterval(() => void this.sweep(), Number(process.env.PAYMENT_POLL_INTERVAL_MS ?? 60000));
   }
-  async stop() { if (this.timer) clearInterval(this.timer); await this.pool.end(); }
-  async sweep() {
+
+  async stop() {
+    if (this.timer) clearInterval(this.timer);
+    await this.active;
+    await this.pool.end();
+  }
+
+  sweep() {
+    return this.active ??= this.runBatch().finally(() => { this.active = undefined; });
+  }
+
+  private async runBatch() {
     try {
-      const [rows] = await this.pool.query<any[]>('SELECT top_up_id FROM top_ups WHERE status="UNKNOWN" AND next_attempt_at <= NOW(3) ORDER BY created_at LIMIT 10');
-      for (const row of rows) await this.recover(row.top_up_id);
+      const [rows] = await this.pool.query<RowDataPacket[]>(
+        `SELECT top_up_id FROM top_ups WHERE ${due} ORDER BY next_attempt_at, created_at LIMIT 10`, [this.maxAttempts]);
+      for (const row of rows) await this.recoverDue(row.top_up_id);
     } catch (error) {
-      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
-      console.warn(JSON.stringify({ service: 'payment-recovery-worker', action: 'sweep_skipped', reason: code === 'ER_NO_SUCH_TABLE' ? 'migration_005_pending' : 'database_unavailable' }));
+      console.error(JSON.stringify({ service: 'payment-recovery-worker', action: 'sweep_failed',
+        reason: error instanceof Error ? error.message : 'unknown' }));
     }
   }
-  private async recover(topUpId: string) {
-    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 3000);
-    try {
-      const response = await fetch(`${this.baseUrl}/v1/payment_intents/pi_${topUpId.replaceAll('-', '')}`, { signal: controller.signal });
-      const payload: any = response.ok ? await response.json() : undefined;
-      const connection = await this.pool.getConnection();
-      try {
-        await connection.beginTransaction();
-        const [rows] = await connection.query<any[]>('SELECT * FROM top_ups WHERE top_up_id=? FOR UPDATE', [topUpId]); const topUp = rows[0];
-        if (!topUp || topUp.status !== 'UNKNOWN') { await connection.commit(); return; }
-        if (payload?.status === 'succeeded') {
-          await connection.query('UPDATE top_ups SET status="COMPLETED", provider_payment_id=?, last_error_code=NULL, claimed_until=NULL WHERE top_up_id=? AND status="UNKNOWN"', [payload.id, topUpId]);
-          await connection.query('UPDATE user_wallet SET balance=balance+? WHERE user_id=?', [topUp.amount_baht, topUp.user_id]);
-        } else if (response.status === 404 || payload?.status === 'canceled') {
-          await connection.query('UPDATE top_ups SET status="FAILED", last_error_code="provider_not_succeeded", claimed_until=NULL WHERE top_up_id=? AND status="UNKNOWN"', [topUpId]);
-        } else {
-          await connection.query('UPDATE top_ups SET attempt_count=attempt_count+1, next_attempt_at=DATE_ADD(NOW(3), INTERVAL 60 SECOND), last_error_code="provider_unavailable" WHERE top_up_id=?', [topUpId]);
-        }
-        await connection.commit();
-      } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
-    } catch (error) { console.error(JSON.stringify({ service: 'payment-recovery-worker', action: 'recover', topUpId, error: error instanceof Error ? error.message : 'unknown' })); }
-    finally { clearTimeout(timer); }
+
+  async recoverDue(id: string) {
+    // Recheck eligibility atomically. Never hold a database lock during HTTP.
+    const [claim] = await this.pool.execute<ResultSetHeader>(
+      `UPDATE top_ups SET status='UNKNOWN', claimed_until=NOW(3) + INTERVAL 30 SECOND
+       WHERE top_up_id=? AND ${due}`, [id, this.maxAttempts]);
+    if (claim.affectedRows) await this.recover(id);
+  }
+
+  private async recover(id: string) {
+    const providerId = 'pi_' + id.replaceAll('-', '');
+    const response = await fetch(this.baseUrl + '/v1/payment_intents/' + providerId,
+      { signal: AbortSignal.timeout(3000) }).catch(() => undefined);
+    const payload = response?.ok ? await response.json().catch(() => undefined) : undefined;
+    if (payload?.status === 'succeeded') {
+      await finalizeTopUp(this.pool, id, 'COMPLETED', providerId);
+    } else if (response?.status === 404 || payload?.status === 'canceled') {
+      await finalizeTopUp(this.pool, id, 'FAILED', undefined, 'provider_not_succeeded');
+    } else {
+      // MySQL evaluates single-table assignments left to right. Use the pre-increment count.
+      await this.pool.execute(
+        `UPDATE top_ups SET next_attempt_at=TIMESTAMPADD(SECOND, LEAST(3600, 60 * POW(2, attempt_count)), NOW(3)),
+           attempt_count=attempt_count+1, claimed_until=NULL, last_error_code='provider_unavailable'
+         WHERE top_up_id=? AND status='UNKNOWN'`, [id]);
+    }
   }
 }

@@ -8,6 +8,8 @@ type Payment = { id: string; status: 'succeeded' | 'canceled'; amount: number; c
 const app = express();
 const port = Number(process.env.PORT ?? 4004);
 const payments = new Map<string, Payment>();
+// Count actual simulated charges independently of the intent map (which overwrites duplicate keys).
+const chargeCounts = new Map<string, number>();
 const faults = new Map<string, Fault>();
 // Lab card list. Any other number that passes the Luhn check is refused at tokenization (card_not_accepted).
 // decline: the card is accepted but every charge with it is declined, so the top-up fails after the card step.
@@ -100,6 +102,7 @@ app.post('/v1/payment_intents', async (req: Request, res: Response) => {
   if (fault === 'timeout_before_charge') { await new Promise((resolve) => setTimeout(resolve, 6000)); return res.status(504).end(); }
   const payment: Payment = { id: `pi_${key.replaceAll('-', '')}`, status: fault === 'decline' ? 'canceled' : 'succeeded', amount: body.amount, currency: 'thb', key, body: canonical };
   payments.set(key, payment);
+  if (payment.status === 'succeeded') chargeCounts.set(key, (chargeCounts.get(key) ?? 0) + 1);
   if (fault === 'decline') return res.status(402).json({ error: { type: 'card_error', code: 'card_declined' } });
   if (fault === 'charged_response_lost') return req.socket.destroy();
   return res.json({ id: payment.id, object: 'payment_intent', status: payment.status, amount: payment.amount, currency: payment.currency });
@@ -107,6 +110,7 @@ app.post('/v1/payment_intents', async (req: Request, res: Response) => {
 app.get('/v1/payment_intents/:id', (req, res) => {
   const payment = [...payments.values()].find((value) => value.id === req.params.id);
   if (!payment) return res.status(404).json({ error: { type: 'invalid_request_error', code: 'resource_missing' } });
+  res.setHeader('X-Lab-Charge-Count', chargeCounts.get(payment.key) ?? 0);
   return res.json({ id: payment.id, object: 'payment_intent', status: payment.status, amount: payment.amount, currency: payment.currency });
 });
 app.put('/__test/faults', (req, res) => {
@@ -118,7 +122,7 @@ app.put('/__test/faults', (req, res) => {
   return res.status(204).end();
 });
 app.delete('/__test/faults', (_req, res) => {
-  faults.clear(); payments.clear();
+  faults.clear(); payments.clear(); chargeCounts.clear();
   console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: 'payment-mock', severity: 'info', action: 'faults_cleared' }));
   res.status(204).end();
 });

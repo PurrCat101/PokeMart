@@ -65,18 +65,18 @@ Wallet rule is unchanged: `balance` never goes negative and only changes through
 
 ## 5. Recovery of UNKNOWN top-ups
 
-The lab's recovery worker (same process type as the shipping worker) claims `UNKNOWN` and stale `PENDING` rows whose `next_attempt_at` is due.
+The recovery worker checks up to 10 due rows per sweep. A `PENDING` row becomes eligible after 60 seconds. An atomic update rechecks eligibility, changes the status to `UNKNOWN` and leases the row for 30 seconds. A crashed worker's lease expires automatically. Provider calls time out after 3 seconds.
 
-For each claimed row, the worker calls `GET /v1/payment_intents/{id}`. Because the mock derives the provider id deterministically (`pi_` followed by `topUpId` with hyphens removed), the worker can query the provider even when the original response was lost. In real Stripe the worker would store the id from the create response or search by metadata; this is a lab simplification and is noted here.
+When the API records `UNKNOWN`, it schedules the first lookup five seconds later so that an in-flight charge can settle. The worker calls `GET /v1/payment_intents/{id}` on the next eligible sweep. The mock derives the provider ID deterministically (`pi_` followed by `topUpId` with hyphens removed). The mock's `X-Lab-Charge-Count` response header counts successful simulated charges for that key independently of wallet credits and excludes idempotent replays.
 
 Results:
 
 - provider `succeeded`: finalize as `COMPLETED` and credit the wallet (same conditional update as section 3).
 - provider `canceled` or payment error: finalize as `FAILED`, no credit.
-- provider reports nothing (404): the charge was never created. Finalize as `FAILED`. This is safe only because the create call used the same deterministic id; if the provider could create a charge later under the same key, the worker must keep the row `UNKNOWN` instead. The mock does not do this, so the rule is documented but not tested in v1.
+- provider reports nothing (404): finalize as `FAILED` because the lab mock never creates a late charge after a timeout. For a provider that can create a delayed charge, keep the row `UNKNOWN` instead.
 - provider unreachable: keep `UNKNOWN`, increment `attempt_count`, set `next_attempt_at` with backoff.
 
-Maximum attempts is bounded (default 10). Rows that exhaust attempts stay `UNKNOWN` and are visible for inspection; they are not auto-credited or auto-failed.
+Unsuccessful lookups retry after 60, 120, 240 seconds and so on, capped at one hour. After `PAYMENT_MAX_ATTEMPTS` (default 10) unsuccessful lookups the row stays `UNKNOWN` for inspection. Both API and worker commit the final status, any wallet credit and one terminal outbox event in a single transaction.
 
 Recovery must never credit a top-up twice: the conditional update in section 3 is the guard, and the worker uses it too.
 
@@ -164,6 +164,8 @@ Public errors added:
 Internal (PokéMart): `POST /pokemart/v1/wallet/top-ups` and `GET /pokemart/v1/wallet/top-ups/{topUpId}`, same rules.
 
 The BFF does not retry `POST /api/wallet/top-ups` automatically, same as purchases.
+
+Wallet stores only the pending top-up ID per account in session storage. After an uncertain response or a reload in the same tab, it checks the existing ID via GET and disables new submissions while waiting. Three missing-record responses release the form with a warning. Run `npm run test:payment` for API and recovery coverage. The reload scenario runs in `npm run test:ui`.
 
 ### Saved and one-time cards (public and internal APIs)
 

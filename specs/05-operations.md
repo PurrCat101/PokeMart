@@ -135,6 +135,11 @@ The Makefile is the documented entry point for common local workflows. It wraps 
 | `make logs` | Follow core application and service logs |
 | `make swagger` | Print the Scalar URL and confirm it responds |
 | `make test` | Run the default functional suite chosen by project configuration |
+| `make test-payment QA_ALLURE=1` | Run payment tests and collect Allure results |
+| `make test-network QA_ALLURE=1` | Start Toxiproxy and collect network test results against the running lab |
+| `make allure report` | Generate pending results and open Allure, or reopen the existing report (Java 21) |
+| `make allure generate` | Generate the Allure report without opening a browser |
+| `make report` | Open the latest Playwright HTML report |
 | `make test-mocked` | Run contract tests against the WireMock BFF |
 | `make test-api` | Run endpoint-level API validation tests against the selected real target |
 | `make test-purchase-retry` | Verify purchase ID retry and duplicate behavior against the real BFF |

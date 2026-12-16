@@ -50,7 +50,12 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '200': { description: Payment intent }
+        '200':
+          description: Payment intent
+          headers:
+            X-Lab-Charge-Count:
+              description: Successful simulated charges for this idempotency key, excluding replays
+              schema: { type: integer, minimum: 0 }
         '404': { description: Payment intent not found }
   /__test/faults:
     put:

@@ -75,6 +75,48 @@ export default function WalletRoute() {
   const [completed, setCompleted] = useState<{ amount: number; card: string } | null>(null);
 
   const signedInUserId = user?.userId ?? null;
+  const storageKey = signedInUserId ? "wallet:pending:" + signedInUserId : null;
+  const [tracking, setTracking] = useState<{ key: string; id: string; message: string } | null>(null);
+  const current = tracking?.key === storageKey ? tracking : null;
+  const pendingId = current?.id;
+
+  useEffect(() => {
+    if (!storageKey || isSubmitting) return;
+    const id = pendingId || sessionStorage.getItem(storageKey);
+    if (!id) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let checks = 0;
+    let misses = 0;
+    const check = async () => {
+      let message = "Checking your top-up. Please wait before paying again.";
+      let terminal = false;
+      try {
+        const payment = await api.getTopUp(id);
+        misses = 0;
+        if (payment.status === "COMPLETED" || payment.status === "FAILED") {
+          terminal = true;
+          message = payment.status === "COMPLETED" ? "Top-up completed." : "Top-up failed. Your balance has not changed.";
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "TOP_UP_NOT_FOUND" && ++misses >= 3) {
+          terminal = true;
+          message = "No top-up was found. Check your balance before trying again.";
+        }
+      }
+      if (disposed) return;
+      if (terminal) {
+        sessionStorage.removeItem(storageKey);
+        void refreshAccount().catch(() => {});
+      } else {
+        timer = setTimeout(check, ++checks < 10 ? 3000 : 30000);
+      }
+      setTracking({ key: storageKey, id: terminal ? "" : id, message });
+    };
+    void check();
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [storageKey, pendingId, isSubmitting, refreshAccount]);
+
   // Loads the trainer's saved cards once the account is known.
   useEffect(() => {
     if (!signedInUserId) return;
@@ -140,6 +182,8 @@ export default function WalletRoute() {
   };
 
   const openTopUp = () => {
+    if (!storageKey || sessionStorage.getItem(storageKey)) return;
+    setTracking(null);
     setResult(null);
     setCompleted(null);
     setStep("amount");
@@ -175,16 +219,22 @@ export default function WalletRoute() {
   };
 
   const submitTopUp = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || !storageKey || pendingId) return;
     setIsSubmitting(true);
     setResult(null);
-    // A new id per attempt: the API refuses a reused id, and a top-up is only ever one payment.
+    // Persist only the reference so a reload can resume the status check.
     const topUpId = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, topUpId);
+    const track = () => {
+      setTopUpOpen(false);
+      setTracking({ key: storageKey, id: topUpId, message: "Checking your top-up. Please wait before paying again." });
+    };
     const label = sourceLabel;
     const source = isNewCard ? { card: { ...cardPayload(newCard), save: saveNewCard } } : { paymentMethodId: effectiveId };
     try {
       const topUp = await api.createTopUp(topUpId, amount, source);
       if (topUp.status === "COMPLETED") {
+        sessionStorage.removeItem(storageKey);
         setCompleted({ amount, card: label });
         setStep("done");
         setNewCard(EMPTY_CARD);
@@ -193,26 +243,25 @@ export default function WalletRoute() {
         setPaidWith(null);
       } else {
         setStep("amount");
-        setResult({ tone: "warn", title: "Top-up pending", message: "We are still waiting for the payment provider. Your balance will update when it is confirmed." });
+        track();
       }
       setOtp("");
     } catch (err) {
       // Declines and failures are reported in the drawer, after the code step, so the trainer can change the card there.
       setStep("amount");
       setOtp("");
-      if (err instanceof ApiError && err.code === "PAYMENT_FAILED") {
+      if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500 || err.code === "TOP_UP_DUPLICATE") {
+        track();
+        return;
+      }
+      sessionStorage.removeItem(storageKey);
+      if (err.code === "PAYMENT_FAILED") {
         setResult({ tone: "danger", title: "Payment declined", message: "The payment provider declined this top-up. Your balance has not changed. Try another card." });
       } else if (err instanceof ApiError && err.code === "PAYMENT_METHOD_NOT_FOUND") {
         setResult({ tone: "warn", title: "That card is no longer saved", message: "Choose a card from the list." });
         setPaidWith(null);
       } else if (err instanceof ApiError && err.code === "PAYMENT_METHOD_REQUIRED") {
         setResult({ tone: "warn", title: "Choose a card", message: "Enter a card to pay." });
-      } else if (err instanceof ApiError && err.code === "DEPENDENCY_UNAVAILABLE") {
-        setResult({
-          tone: "warn",
-          title: "We could not confirm this top-up",
-          message: "The payment provider did not answer. Check your balance in a moment before topping up again.",
-        });
       } else {
         setResult({ tone: "danger", title: isNewCard ? "Card not accepted" : "Top-up failed", message: cardErrorMessage(err) });
       }
@@ -320,7 +369,8 @@ export default function WalletRoute() {
       <Card title="Top up" id="top-up" data-testid="topup-card">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-fg-muted">Add money to your wallet. Pay with a saved card or a new one.</p>
-          <Button variant="primary" onClick={openTopUp} data-testid="topup-open" className="sm:shrink-0">
+          {current && <p role="status" data-testid="topup-status">{current.message}</p>}
+          <Button variant="primary" disabled={!!pendingId || isSubmitting} onClick={openTopUp} data-testid="topup-open" className="sm:shrink-0">
             Top up
           </Button>
         </div>

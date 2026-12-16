@@ -139,7 +139,16 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:observability` | `/metrics`, ค้น request ID ใน Loki, log ไม่มี token หลุด (ส่วน log ต้อง `make observe` ถ้าไม่เปิดจะถูกข้าม) | stack |
 | `npm test` | ทุก project | stack |
 
-`make test-all` ดำเนินการ lint, build, `make up`, `npm test` และ `make down` ตามลำดับ โดย `make down` ทำงานเสมอแม้ test fail ผลรายงานเปิดได้ด้วย `npm run test:report` (ไฟล์อยู่ที่ `tests/playwright-report/`) สำหรับการรันซ้ำโดยไม่ปิด stack ดูลำดับการเริ่มระบบด้านบน
+`make test-all` ดำเนินการ lint, build, `make up`, `npm test` และ `make down` ตามลำดับ โดย `make down` ทำงานเสมอแม้ test fail เปิดรายงาน Playwright ล่าสุดด้วย `make report` หรือ `npm run test:report`
+
+**เปิด Allure ด้วย `make allure report`** คำสั่งนี้สร้างรายงานถ้ามีผลใหม่ หรือเปิดรายงานเดิมได้โดยไม่ต้องเปิด Docker ใช้ Java 21 และกด Ctrl+C เพื่อปิดเซิร์ฟเวอร์ ตัวอย่างเก็บผลครั้งแรกหลังเปิด Lab แล้ว
+
+```sh
+make test-payment QA_ALLURE=1
+make allure report
+```
+
+ใช้ `make allure generate` เพื่อสร้างไฟล์อย่างเดียว ดู [คู่มือ Allure และ Network](docs/test-guide.md#payment-network-and-allure) สำหรับการรวมผลหลายชุดและดูแนวโน้ม
 
 - WireMock pass ไม่ได้พิสูจน์ว่า BFF หรือฐานข้อมูลจริงถูกต้อง ใช้ดูเฉพาะ contract
 - โครงสร้างไฟล์: `mocked-bff/` (WireMock), `pokemon/` `purchases/` `items/` (BFF), `PokeAPI/<endpoint>/` (internal API), `e2e/`, `shipping/`, `kyc/`, `ui*/` ดู [Playwright structure.md](Playwright%20structure.md)

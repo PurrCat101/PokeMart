@@ -50,6 +50,11 @@
 | `make test-all` | lint, build, `make up`, `npm test`, แล้ว `make down` เสมอ |
 | `make test-mocked` | เรียก `npm run test:mocked` |
 | `make test-api` | เรียก `npm run test:api` |
+| `make test-payment` | รัน Payment และ Recovery |
+| `make test-network` | เปิด Toxiproxy และรัน Network บน Lab ที่เปิดอยู่ |
+| `make report` | เปิดรายงาน Playwright HTML ล่าสุด |
+| `make allure report` | สร้างรายงานเมื่อมีผลใหม่แล้วเปิด Allure หรือเปิดรายงานเดิม |
+| `make allure generate` | สร้างรายงาน Allure จากผลใหม่โดยไม่เปิดเบราว์เซอร์ |
 | `make test-pokeapi` | เรียก `npm run test:pokeapi` |
 | `make test-e2e` | เรียก `npm run test:e2e` |
 | `make test-purchase-retry` | เรียก `npm run test:purchase-retry` |
@@ -59,7 +64,7 @@
 | `make test-notifications-naive` | รัน notification lab ในโหมด naive แล้วกลับเป็น hardened อัตโนมัติ (ดูหัวข้อ 14.1) |
 | `make test-observability` | เรียก `npm run test:observability` |
 
-ชุด `ui`, `shipping` และ `test:report` ไม่มี target ใน Makefile ให้ใช้คำสั่ง npm โดยตรง
+ชุด `ui` และ `shipping` ใช้คำสั่ง npm โดยตรง
 
 ---
 
@@ -668,3 +673,35 @@ npm run test:report
 4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
 5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจ flaky
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
+## Payment Network and Allure
+
+เปิดรายงานล่าสุดด้วย `make allure report` แล้วกด Ctrl+C เพื่อปิดเซิร์ฟเวอร์ ถ้ามีรายงานอยู่แล้วเปิดได้โดยไม่ต้องรันเทสใหม่ หากเริ่มครั้งแรกให้ติดตั้ง dependencies และ Java 21 แล้วเปิด Lab ก่อน จากนั้นรัน
+
+```sh
+make test-payment QA_ALLURE=1
+make test-network QA_ALLURE=1
+make allure report
+```
+
+เลือกเฉพาะชุดที่ต้องการได้ ใส่ `QA_ALLURE=1` ต่อท้ายคำสั่งทดสอบของ Make เพื่อเก็บผลเฉพาะรอบนั้น ถ้าต้องการสร้างไฟล์โดยไม่เปิดรายงานใช้ `make allure generate` ส่วน `make report` เปิดรายงาน Playwright
+
+ใช้ Docker Compose ของ Lab ที่มี MySQL ผ่าน Liquibase แล้วและมี Payment Mock ทำงานอยู่ ใช้ Java 21 สำหรับสร้างรายงาน ตัวอย่างสำหรับ PowerShell จากโฟลเดอร์หลัก
+
+```powershell
+npm ci
+docker compose -f docker-compose.yml -f tests/compose.network.yml up -d toxiproxy
+$env:QA_ALLURE = '1'
+npm run test:network
+npm run test:payment
+npm run allure:report
+Remove-Item Env:QA_ALLURE
+npm run allure:open
+```
+
+เมื่อทดสอบเสร็จ ปิดเฉพาะ proxy ด้วย `docker compose -f docker-compose.yml -f tests/compose.network.yml stop toxiproxy`
+
+- `test:network` รัน 2 workers แยกจากเทสปกติ พอร์ต 18474 เป็นตัวควบคุมและ 18475–18476 ใช้แยกเคส อย่ารันสองชุดพร้อมกันบนพอร์ตเดียวกัน เฉพาะ Worker ที่เทสสร้างจะผ่าน proxy
+- `paymentData(seed)` สร้างยอดเงินเดิมซ้ำได้พร้อม UUID ใหม่ทุกครั้ง ใช้ `paymentSandbox(data)` กับ pool เดียวต่อเคสและปิดด้วย `await db.end()` ใน finally เพื่อคืนตารางชั่วคราว ชุดเดิมที่ใช้บัญชีหรือสต็อกร่วมยังรันตามลำดับ
+- เปิด `QA_ALLURE=1` แล้วรันแต่ละชุดที่ต้องการรวมในรอบเดียว สร้างรายงานก่อนรันชุดเดิมซ้ำ เพราะ Allure จะนับผลซ้ำในรอบเดียวเป็น retry หลังสร้างสำเร็จสคริปต์ล้าง `tests/allure-results` และเก็บประวัติใน `tests/allure-history`
+- ดูแนวโน้มใน Allure และตรวจ `tests/allure-report/mixed-results.json` สำหรับเคสที่เคยผ่านและล้มเหลวหรือเปลี่ยนผลเมื่อ retry รายชื่อนี้อาจรวมเคสที่เพิ่งแก้บั๊ก ควรตรวจสาเหตุก่อนสรุปว่าเทสไม่เสถียร
+- CI งาน integration เก็บประวัติแยกตาม branch หรือ PR ผ่าน GitHub Actions cache และเก็บ artifact `allure-integration` 14 วัน หาก cache หมดอายุ ประวัติจะเริ่มใหม่

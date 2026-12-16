@@ -6,10 +6,12 @@ COMPOSE ?= docker compose
 # Call npm.cmd, not `npm`: GNU make (msys) finds the extensionless `npm` bash script first, and its shebang
 # launches WSL bash ("execvpe(/bin/bash) failed"). npm.cmd is the real Windows launcher.
 NPM ?= npm.cmd
+.PHONY: report allure test-payment test-network
 
 
 help: ## Show available local-lab commands (db-reset deletes local data)
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-20s %s\n", $$1, $$2}'
+	@printf '%-20s %s\n' 'allure report' 'Generate if needed and open Allure' 'allure generate' 'Generate Allure without opening a browser'
 
 install: ## Install pinned Node.js dependencies from package-lock.json
 	$(NPM) ci
@@ -76,6 +78,37 @@ swagger: docs ## Alias of `make docs` (Swagger UI was replaced by Scalar)
 
 test: ## Run the configured Playwright suite
 	$(NPM) test
+
+# GNU Make treats the subcommand as a second goal.
+ifneq ($(filter allure,$(MAKECMDGOALS)),)
+ifneq ($(words $(filter report generate,$(MAKECMDGOALS))),1)
+$(error Use make allure report or make allure generate)
+endif
+allure:
+	@:
+
+report:
+	@if ls tests/allure-results/*-result.json >/dev/null 2>&1; then \
+		$(NPM) run allure:report || exit $$?; \
+	elif [ ! -f tests/allure-report/index.html ]; then \
+		echo "No Allure results yet. Run make test-payment QA_ALLURE=1, then make allure report."; exit 1; \
+	fi
+	$(NPM) run allure:open
+
+.PHONY: generate
+generate:
+	$(NPM) run allure:report
+else
+report: ## Open the latest Playwright HTML report
+	$(NPM) run test:report
+endif
+
+test-payment: ## Run payment and recovery tests
+	$(NPM) run test:payment
+
+test-network: ## Start the test proxy and run network tests against the running lab
+	$(COMPOSE) -f docker-compose.yml -f tests/compose.network.yml up -d toxiproxy
+	$(NPM) run test:network
 
 test-all: ## Lint, build, start the stack, run the whole Playwright suite, then always stop the stack
 	$(MAKE) lint

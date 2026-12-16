@@ -6,7 +6,9 @@ export default defineConfig({
   timeout: 15_000,
   fullyParallel: false,
   workers: 1,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: process.env.QA_ALLURE === '1'
+    ? [['list'], ['html', { open: 'never' }], ['allure-playwright', { resultsDir: 'allure-results', detail: false }]]
+    : [['list'], ['html', { open: 'never' }]],
   webServer: process.env.WEB_BASE_URL ? undefined : {
     command: 'npm --prefix .. run dev',
     url: 'http://localhost:4003',
@@ -22,6 +24,12 @@ export default defineConfig({
       name: 'wiremock',
       testMatch: /mocked-bff\/.*\.spec\.ts/,
       use: { baseURL: testConfig.wiremockBaseUrl },
+    },
+    {
+      name: 'payment',
+      testMatch: ['payment/**/*.spec.ts'],
+      dependencies: ['real-state-setup'],
+      use: { baseURL: testConfig.bffBaseUrl },
     },
     {
       name: 'api',

@@ -74,11 +74,14 @@ jobs:
     # Real stack, real browser: api, pokeapi, e2e, kyc, items, ui, notifications and shipping. Needs the fast jobs to pass first,
     # so a typecheck failure does not spend ten minutes building images.
     needs: [typecheck-and-lint, wiremock-contract]
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` can be 26.04, where Playwright 1.56.1 cannot install Chromium.
+    # Go back to `ubuntu-latest` after upgrading @playwright/test to a release that supports it (1.61 or later).
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       WEB_BASE_URL: http://localhost:4003 # Playwright must not start its own dev server; the step below serves the build
       BFF_INTERNAL_URL: http://localhost:4001
+      QA_ALLURE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,6 +91,16 @@ jobs:
       - run: npm ci
       - name: Install the Playwright browser
         run: npx playwright install --with-deps chromium
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache/restore@v4
+        with:
+          path: tests/allure-history
+          key: allure-integration-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            allure-integration-${{ github.ref }}-
 
       - name: Build and start the stack
         # Core profile only (no Grafana/Loki/Prometheus). Liquibase applies the schema and seed before the API starts.
@@ -126,6 +139,14 @@ jobs:
         run: |
           npm run test:kyc
           npm run test:items
+      - name: Payment and recovery
+        if: ${{ !cancelled() }}
+        run: npm run test:payment
+      - name: Payment recovery through Toxiproxy
+        if: ${{ !cancelled() }}
+        run: |
+          docker compose -f docker-compose.yml -f tests/compose.network.yml up -d toxiproxy
+          npm run test:network
       - name: Web UI suite
         if: ${{ !cancelled() }}
         run: npm run test:ui
@@ -143,6 +164,21 @@ jobs:
           docker compose stop shipping-worker
           npm run test:shipping
 
+      - name: Generate Allure trends even when a suite fails
+        id: allure
+        if: ${{ !cancelled() && hashFiles('tests/allure-results/*-result.json') != '' }}
+        run: npm run allure:report
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.allure.outcome == 'success' }}
+        with:
+          path: tests/allure-history
+          key: allure-integration-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.allure.outcome == 'success' }}
+        with:
+          name: allure-integration
+          path: tests/allure-report
+          retention-days: 14
       - name: Collect container logs
         if: ${{ failure() }}
         run: |
@@ -160,4 +196,4 @@ jobs:
           retention-days: 7
       - name: Stop the stack
         if: ${{ always() }}
-        run: docker compose down -v
+        run: docker compose -f docker-compose.yml -f tests/compose.network.yml down -v

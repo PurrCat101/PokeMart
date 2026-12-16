@@ -1,3 +1,4 @@
+import { callPayment, finalizeTopUp } from './payments.js';
 import crypto from 'node:crypto';
 import express, { NextFunction, Request, Response } from 'express';
 import { registry, observeRequest } from './metrics.js';
@@ -805,30 +806,6 @@ app.post('/pokemart/v1/notifications/:id/read', authenticate, async (req, res, n
   } catch (error) { next(error); }
 });
 
-async function callPayment(topUpId: string, amount: number, providerMethodId: string) {
-  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const response = await fetch(`${paymentBaseUrl}/v1/payment_intents`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': topUpId }, body: JSON.stringify({ amount: amount * 100, currency: 'thb', confirm: true, payment_method: providerMethodId, metadata: { topUpId } }) });
-    const text = await response.text(); let data: Row = {};
-    try { data = text ? JSON.parse(text) : {}; } catch { throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider returned an invalid response'); }
-    return { status: response.status, data };
-  } finally { clearTimeout(timer); }
-}
-async function finalizeTopUp(topUpId: string, status: 'COMPLETED' | 'FAILED' | 'UNKNOWN', providerPaymentId?: string, errorCode?: string) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const [rows] = await connection.query('SELECT * FROM top_ups WHERE top_up_id=? FOR UPDATE', [topUpId]);
-    const topUp = (rows as Row[])[0]; if (!topUp) throw new AppError(404, 'TOP_UP_NOT_FOUND', 'Top-up not found');
-    if (topUp.status === 'COMPLETED' || topUp.status === 'FAILED') { await connection.commit(); return topUp; }
-    await connection.query('UPDATE top_ups SET status=?, provider_payment_id=COALESCE(?, provider_payment_id), last_error_code=?, updated_at=NOW(3) WHERE top_up_id=?', [status, providerPaymentId ?? null, errorCode ?? null, topUpId]);
-    if (status === 'COMPLETED') await connection.query('UPDATE user_wallet SET balance=balance+? WHERE user_id=?', [topUp.amount_baht, topUp.user_id]);
-    if (status === 'COMPLETED') await appendOutboxEvent(connection, { type: 'topup.completed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, amountBaht: Number(topUp.amount_baht) } });
-    if (status === 'FAILED') await appendOutboxEvent(connection, { type: 'topup.failed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, reason: errorCode ?? 'unknown' } });
-    await connection.commit();
-    const [updated] = await pool.query('SELECT * FROM top_ups WHERE top_up_id=?', [topUpId]); return (updated as Row[])[0];
-  } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
-}
 app.get('/pokemart/v1/wallet/top-ups/:id', authenticate, async (req, res, next) => {
   try {
     const topUpId = req.params.id;
@@ -931,10 +908,10 @@ app.post('/pokemart/v1/wallet/top-ups', authenticate, async (req, res, next) => 
     }
 
     try { await pool.query('INSERT INTO top_ups (top_up_id,user_id,amount_baht,status,payment_method_id) VALUES (?, ?, ?, "PENDING", ?)', [body.topUpId, owner, body.amount, savedRowId]); } catch (error) { if (isDuplicateEntry(error)) throw new AppError(409, 'TOP_UP_DUPLICATE', 'Top-up ID has already been processed'); throw error; }
-    let provider; try { provider = await callPayment(body.topUpId, body.amount, providerMethodId); } catch { await finalizeTopUp(body.topUpId, 'UNKNOWN', undefined, 'provider_timeout'); throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider is temporarily unavailable'); }
-    if (provider.status === 200 && provider.data.status === 'succeeded') { const row = await finalizeTopUp(body.topUpId, 'COMPLETED', provider.data.id); res.setHeader('Location', `/pokemart/v1/wallet/top-ups/${body.topUpId}`); return res.status(201).json(asTopUp(row)); }
-    if (provider.status === 402) { const row = await finalizeTopUp(body.topUpId, 'FAILED', undefined, String(provider.data?.error?.code ?? 'card_declined')); return res.status(402).json({ error: { code: 'PAYMENT_FAILED', message: 'Payment was declined', requestId: res.locals.requestId, details: [] }, topUp: asTopUp(row) }); }
-    await finalizeTopUp(body.topUpId, 'UNKNOWN', provider.data?.id, 'provider_unavailable'); throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider is temporarily unavailable');
+    let provider; try { provider = await callPayment(paymentBaseUrl, body.topUpId, body.amount, providerMethodId); } catch { await finalizeTopUp(pool, body.topUpId, 'UNKNOWN', undefined, 'provider_timeout'); throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider is temporarily unavailable'); }
+    if (provider.status === 200 && provider.data.status === 'succeeded') { const row = await finalizeTopUp(pool, body.topUpId, 'COMPLETED', provider.data.id); res.setHeader('Location', `/pokemart/v1/wallet/top-ups/${body.topUpId}`); return res.status(201).json(asTopUp(row)); }
+    if (provider.status === 402) { const row = await finalizeTopUp(pool, body.topUpId, 'FAILED', undefined, String(provider.data?.error?.code ?? 'card_declined')); return res.status(402).json({ error: { code: 'PAYMENT_FAILED', message: 'Payment was declined', requestId: res.locals.requestId, details: [] }, topUp: asTopUp(row) }); }
+    await finalizeTopUp(pool, body.topUpId, 'UNKNOWN', provider.data?.id, 'provider_unavailable'); throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider is temporarily unavailable');
   } catch (error) { next(error); }
 });
 

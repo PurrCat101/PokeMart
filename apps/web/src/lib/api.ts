@@ -244,7 +244,6 @@ export const api = {
     return request<{ user: AuthUser }>("/api/auth/me");
   },
 
-  /** Adds funds through the payment provider. The caller picks the topUpId and keeps it for a retry. */
   async listPaymentMethods(): Promise<PaymentMethodList> {
     return request<PaymentMethodList>("/api/wallet/payment-methods");
   },
@@ -253,6 +252,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     });
+  },
+  async getTopUp(id: string): Promise<TopUp> {
+    return request<TopUp>("/api/wallet/top-ups/" + encodeURIComponent(id));
   },
   async createTopUp(
     topUpId: string,

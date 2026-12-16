@@ -2,6 +2,9 @@ node_modules/
 dist/
 .env
 playwright-report/
+allure-results/
+allure-report/
+allure-history/
 test-results/
 data/mysql/
 .next/
