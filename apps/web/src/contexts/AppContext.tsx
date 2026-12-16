@@ -78,7 +78,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const stored = localStorage.getItem("pokemart_cart");
       if (stored) {
         // Bags saved before items existed have no `kind`; normalizeCart treats those as Pokemon.
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage only exists in the browser
         setCart(normalizeCart(JSON.parse(stored)));
       }
     } catch {
@@ -131,7 +130,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- session check on mount; sets its own ready flag
     void syncSession();
   }, [syncSession]);
 
