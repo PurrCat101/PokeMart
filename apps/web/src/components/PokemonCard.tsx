@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { SpriteImage } from "./SpriteImage";
+import { pokemonArtworkUrl } from "../lib/artwork";
 import { CatalogItem } from "../types/api";
 import { TypeBadge, typeColor } from "./TypeBadge";
 import { PokeballIcon, CheckIcon, CartIcon } from "./icons";
@@ -59,7 +60,7 @@ export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, d
           </span>
         )}
         {pokemon.spriteUrl ? (
-          <SpriteImage src={pokemon.spriteUrl} size={112} eager={eager} className="h-full w-full" />
+          <SpriteImage src={pokemonArtworkUrl(pokemon.spriteUrl)} size={144} eager={eager} className="h-full w-full" />
         ) : (
           <PokeballIcon className="h-12 w-12 text-fg-subtle" />
         )}
