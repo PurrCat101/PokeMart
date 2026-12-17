@@ -521,7 +521,8 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 13 & Delivery progression: test provider delivery status advance and worker sync.
-  test('13. Delivery status progression through IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED', async ({
+  for (const terminal of ['DELIVERED','REFUSED'] as const)
+  test('13. Delivery status progression through IN_TRANSIT, OUT_FOR_DELIVERY, '+terminal, async ({
     bffRequest,
     testEnvironment,
     shippingMock,
@@ -557,11 +558,14 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       res = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await res.json()).deliveryStatus).toBe('OUT_FOR_DELIVERY');
 
-      // Step 3: Advance to DELIVERED
-      await shippingMock.updateDeliveryStatus(providerShipmentId, 'DELIVERED');
+      // Carrier outcome starts a confirmation window or opens a claim.
+      await shippingMock.updateDeliveryStatus(providerShipmentId, terminal);
       await worker.syncDeliveryStatus(purchaseId);
       res = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
-      expect((await res.json()).deliveryStatus).toBe('DELIVERED');
+      expect((await res.json()).deliveryStatus).toBe(terminal);
+      const receipt = await (await bffRequest.get('/api/purchases/'+purchaseId+'/receipt')).json();
+      expect(receipt.state).toBe(terminal==='DELIVERED'?'AWAITING_CONFIRMATION':'UNDER_REVIEW');
+      if (terminal==='REFUSED') expect(receipt.claimId).toBeTruthy();
     } finally {
       if (snapshot) await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
       await database.query('DELETE FROM shipments WHERE purchase_id=?', [purchaseId]);
@@ -731,7 +735,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         // polled every time and ours is never reached.
         const [open] = await database.query<RowDataPacket[]>(
           `SELECT COUNT(*) AS total FROM shipments
-           WHERE provider_shipment_id IS NOT NULL AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED')`
+           WHERE provider_shipment_id IS NOT NULL AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED','REFUSED')`
         );
         for (let tick = 0; tick < Number((open[0] as any).total); tick++) {
           await narrowWorker.syncDeliveryStatus();

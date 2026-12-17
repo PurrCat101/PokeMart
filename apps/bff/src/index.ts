@@ -14,7 +14,7 @@ const serviceName = 'bff';
 installLogShipper(serviceName);
 const validRequestId = /^[A-Za-z0-9_-]{1,64}$/;
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const knownCodes = new Set(['CLAIM_WINDOW_CLOSED','ADMIN_FORBIDDEN','VERSION_CONFLICT','VERSION_REQUIRED','REQUEST_CONFLICT','CLAIM_NOT_FOUND','INVALID_CLAIM_DECISION','RECEIPT_STATE_CONFLICT','WALLET_ENTRY_NOT_FOUND', 'VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
+const knownCodes = new Set(['CHECKOUT_NOT_FOUND','QUOTE_CHANGED','QUOTE_REQUIRED','COUPON_NOT_BETTER','COUPON_UNAVAILABLE','CLAIM_WINDOW_CLOSED','ADMIN_FORBIDDEN','VERSION_CONFLICT','VERSION_REQUIRED','REQUEST_CONFLICT','CLAIM_NOT_FOUND','INVALID_CLAIM_DECISION','RECEIPT_STATE_CONFLICT','WALLET_ENTRY_NOT_FOUND', 'VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
 const swaggerOrigins = new Set(['http://localhost:8081', 'http://127.0.0.1:8081']);
 
 function log(fields: Record<string, unknown>) { console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: serviceName, environment: process.env.NODE_ENV ?? 'development', ...fields })); }
@@ -201,7 +201,7 @@ function mapPurchase(value: unknown) {
     kind: isPokemon ? 'POKEMON' : 'ITEM',
     ...(isPokemon ? { pokemon: { id: purchase.pokemonId, name: purchase.pokemonName } } : { item: { id: purchase.itemId, name: purchase.itemName } }),
     quantity: purchase.quantity,
-    pricing: { unitPrice: purchase.unitPrice, totalPrice: purchase.totalPrice },
+    pricing: { ...(purchase.discountAmount?{discountAmount:purchase.discountAmount,netAmount:purchase.netAmount}:{}),unitPrice: purchase.unitPrice, totalPrice: purchase.totalPrice },
     createdAt: purchase.createdAt,
     ...(typeof purchase.checkoutId === 'string' ? { checkoutId: purchase.checkoutId } : {}),
   };
@@ -292,7 +292,7 @@ function positivePathId(value: string) {
 function validatePurchase(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'must be an object' }]);
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((field) => field !== 'purchaseId' && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
+  if (Object.keys(value).some((field) => !['purchaseId','quoteId','couponCode'].includes(field) && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
   if (typeof value.purchaseId !== 'string' || !validUuid.test(value.purchaseId)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'purchaseId', message: 'must be a UUID' }]);
   if (value.pokemonId !== undefined && value.itemId !== undefined) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'provide either pokemonId or itemId, not both' }]);
   // Exactly one product id; with neither, report the Pokémon field (the original contract).
@@ -307,7 +307,7 @@ function validateCheckout(body: unknown) {
   const invalid = (field: string, message: string) => new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field, message }]);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('body', 'must be an object');
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((field) => field !== 'checkoutId' && field !== 'lines')) throw invalid('body', 'contains unknown fields');
+  if (Object.keys(value).some((field) => !['checkoutId','quoteId','couponCode'].includes(field) && field !== 'lines')) throw invalid('body', 'contains unknown fields');
   if (typeof value.checkoutId !== 'string' || !validUuid.test(value.checkoutId)) throw invalid('checkoutId', 'must be a UUID');
   if (!Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > MAX_CHECKOUT_LINES) throw invalid('lines', `must be an array of 1 to ${MAX_CHECKOUT_LINES} lines`);
   value.lines.forEach((line, index) => {
@@ -325,7 +325,7 @@ function validateCheckout(body: unknown) {
 function mapCheckout(value: unknown) {
   const checkout = asRecord(value);
   if (typeof checkout.checkoutId !== 'string' || !Array.isArray(checkout.purchases)) throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid checkout');
-  return { checkoutId: checkout.checkoutId, purchases: checkout.purchases.map(mapPurchase) };
+  return { ...(checkout.summary?{summary:checkout.summary}:{}),checkoutId: checkout.checkoutId, purchases: checkout.purchases.map(mapPurchase) };
 }
 async function callUpstream(req: Request, path: string, method = 'GET', body?: unknown): Promise<globalThis.Response> {
   const timeout = method === 'GET' ? 3000 : 5000;
@@ -471,7 +471,9 @@ app.post('/api/notifications/read-all', async (req, res, next) => { try { await 
 app.post('/api/notifications/:id/read', async (req, res, next) => { try { if (!validUuid.test(req.params.id)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]); await relay(req, res, `/pokemart/v1/notifications/${req.params.id}/read`, 'POST'); } catch (error) { next(error); } });
 app.post('/api/purchases', async (req, res, next) => { try { validatePurchase(req.body); await relay(req, res, '/pokemart/v1/purchases', 'POST', req.body, mapPurchase); } catch (error) { next(error); } });
 app.post('/api/checkouts', async (req, res, next) => { try { validateCheckout(req.body); await relay(req, res, '/pokemart/v1/checkouts', 'POST', req.body, mapCheckout); } catch (error) { next(error); } });
+app.get('/api/checkouts/:id',async(req,res)=>relay(req,res,'/pokemart/v1/checkouts/'+encodeURIComponent(String(req.params.id)),'GET',undefined,mapCheckout));
 app.all([
+  '/api/checkout-quotes','/api/promotions','/api/me/coupons','/api/admin/promotions','/api/admin/promotions/:id/publish','/api/admin/promotions/:id/pause','/api/admin/promotions/:id/resume','/api/admin/promotions/:id/edit',
   '/api/membership',
   '/api/loyalty/transactions',
   '/api/admin/membership-policies',

@@ -24,7 +24,7 @@ export function Resource<T>({
   const reload = () => bump((n) => n + 1);
   const [error, fail] = useState('');
   const [busy, wait] = useState(false);
-  const [pending,remember] = useState({ hash: '', key: '' });
+  const [pending, remember] = useState({ hash: '', key: '' });
   useEffect(() => {
     let active = true;
     request<T>(path)
@@ -43,8 +43,8 @@ export function Resource<T>({
   }, [path, rev]);
   const send: Send = async (action, body, v) => {
     const hash = JSON.stringify([action, body, v]);
-    const key=pending.hash===hash?pending.key:crypto.randomUUID();
-    remember({hash,key});
+    const key = pending.hash === hash ? pending.key : crypto.randomUUID();
+    remember({ hash, key });
     wait(true);
     try {
       await request(action, {
@@ -55,7 +55,7 @@ export function Resource<T>({
         },
         body: JSON.stringify(body),
       });
-      remember({hash:'',key:''});
+      remember({ hash: '', key: '' });
       reload();
       refresh?.();
       return true;
@@ -421,10 +421,373 @@ export function Membership() {
               }
             </Resource>
           </details>
+          <details>
+            <summary className="cursor-pointer font-semibold">
+              My coupons
+            </summary>
+            <Resource<{
+              items: {
+                code: string;
+                name: string;
+                endsAt: string;
+                state: string;
+              }[];
+            }> path="/api/me/coupons">
+              {({ items }) =>
+                items.length ? (
+                  items.map((c) => (
+                    <div
+                      className="my-2 border-t border-line pt-2"
+                      key={c.code}
+                    >
+                      <p>
+                        {c.name} · {c.state} · until{' '}
+                        {new Date(c.endsAt).toLocaleString()}
+                      </p>
+                      <code className="break-all select-all">{c.code}</code>
+                    </div>
+                  ))
+                ) : (
+                  <p>No coupons yet.</p>
+                )
+              }
+            </Resource>
+          </details>
           <Queue />
+          {p.role && <Marketing />}
           {p.role === 'ADMIN' && <Queue admin />}
         </>
       )}
     </Resource>
+  );
+}
+
+type Config = {
+  name: string;
+  mode: string;
+  code?: string;
+  kind: string;
+  value: number;
+  startsAt: string;
+  endsAt: string;
+  include: string[];
+  exclude: string[];
+  minimum: number;
+  priority: number;
+  quota?: number;
+  perUser?: number;
+  cap?: number;
+  newDays?: number;
+  firstOnly?: boolean;
+  tiers?: string[];
+  kyc?: number[];
+  grants?: number[];
+};
+type Promotion = { id: string; config: Config; version: number; state: string };
+const campaignPath = '/api/admin/promotions';
+const tiers = ['BRONZE', 'SILVER', 'GOLD'];
+const bangkok = (value?: string) =>
+  value
+    ? new Date(Date.parse(value) + 25200000).toISOString().slice(0, 16)
+    : '';
+function Marketing() {
+  const [draft, setDraft] = useState<Promotion>();
+  return (
+    <details>
+      <summary className="cursor-pointer font-semibold">
+        Manage promotions
+      </summary>
+      <Resource<{ items: Promotion[] }> path={campaignPath}>
+        {({ items }, send) => (
+          <>
+            <button className="underline" onClick={() => setDraft(undefined)}>
+              New campaign
+            </button>
+            <CampaignEditor
+              key={draft?.id ?? 'new'}
+              draft={draft}
+              send={send}
+              done={() => setDraft(undefined)}
+            />
+            {items.map((p) => {
+              const action =
+                p.state === 'PUBLISHED'
+                  ? 'pause'
+                  : p.state === 'PAUSED'
+                    ? 'resume'
+                    : 'publish';
+              return (
+                <div key={p.id} className="space-y-2 border-t border-line pt-3">
+                  <p className="font-semibold">
+                    {p.config.name} · {p.state}
+                  </p>
+                  <p>
+                    {p.config.mode} ·{' '}
+                    {p.config.kind === 'PERCENT'
+                      ? p.config.value / 100 + '%'
+                      : money(p.config.value)}{' '}
+                    · {p.config.include.join(', ')}
+                  </p>
+                  <p>
+                    {bangkok(p.config.startsAt)} – {bangkok(p.config.endsAt)}{' '}
+                    Bangkok
+                  </p>
+                  {p.state === 'DRAFT' && (
+                    <button
+                      className="mr-4 underline"
+                      onClick={() => setDraft(p)}
+                    >
+                      Edit draft
+                    </button>
+                  )}
+                  <button
+                    className="capitalize underline"
+                    onClick={() => {
+                      if (confirm(action + ' ' + p.config.name + '?'))
+                        void send(
+                          campaignPath + '/' + p.id + '/' + action,
+                          {},
+                          p.version,
+                        );
+                    }}
+                  >
+                    {action}
+                  </button>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </Resource>
+    </details>
+  );
+}
+function CampaignEditor({
+  draft,
+  send,
+  done,
+}: {
+  draft?: Promotion;
+  send: Send;
+  done: () => void;
+}) {
+  const c = draft?.config;
+  const [mode, change] = useState(c?.mode ?? 'AUTO');
+  const [notice, setNotice] = useState('');
+  return (
+    <form
+      className="space-y-3 rounded-md border border-line p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const f = new FormData(form);
+        const read = (k: string) => String(f.get(k) ?? '').trim();
+        const list = (k: string) =>
+          read(k)
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+        const selected = f.getAll('tiers');
+        const kyc = f.getAll('kyc').map(Number);
+        const data = {
+          name: read('name'),
+          mode,
+          code: mode === 'CODE' ? read('code').toUpperCase() : undefined,
+          startsAt: read('startsAt') + '+07:00',
+          endsAt: read('endsAt') + '+07:00',
+          kind: read('kind'),
+          value: Number(read('value')),
+          include: list('include'),
+          exclude: list('exclude'),
+          minimum: Number(read('minimum')),
+          priority: Number(read('priority')),
+          ...Object.fromEntries(
+            ['cap', 'quota', 'perUser', 'newDays']
+              .filter((k) => read(k))
+              .map((k) => [k, Number(read(k))]),
+          ),
+          firstOnly: f.has('firstOnly'),
+          tiers: selected.length ? selected : undefined,
+          kyc: kyc.length ? kyc : undefined,
+          grants:
+            mode === 'TIER' ? tiers.map((t) => Number(read(t))) : undefined,
+        };
+        setNotice('');
+        if (
+          await send(
+            campaignPath + (draft ? '/' + draft.id + '/edit' : ''),
+            data,
+            draft?.version,
+          )
+        ) {
+          form.reset();
+          change('AUTO');
+          setNotice('Draft saved. Review the dates before publishing.');
+          done();
+        }
+      }}
+    >
+      <h3 className="font-semibold">{draft ? 'Edit draft' : 'New campaign'}</h3>
+      <label>
+        Campaign name
+        <input
+          className={field}
+          required
+          maxLength={80}
+          name="name"
+          defaultValue={c?.name}
+        />
+      </label>
+      <label>
+        Offer
+        <select
+          className={field}
+          value={mode}
+          onChange={(e) => change(e.target.value)}
+        >
+          <option value="AUTO">Automatic discount</option>
+          <option value="CODE">Shared code</option>
+          <option value="TIER">Personal coupons per half-year</option>
+        </select>
+      </label>
+      {mode === 'CODE' && (
+        <label>
+          Code
+          <input
+            className={field}
+            name="code"
+            required
+            pattern="[a-zA-Z0-9\\-]{3,32}"
+            defaultValue={c?.code}
+          />
+        </label>
+      )}
+      {mode === 'TIER' && (
+        <div className="grid grid-cols-3 gap-2">
+          {tiers.map((t, i) => (
+            <label key={t}>
+              {t} coupons
+              <input
+                className={field}
+                required
+                type="number"
+                min={0}
+                max={20}
+                name={t}
+                defaultValue={c?.grants?.[i] ?? i + 1}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(['startsAt', 'endsAt'] as const).map((k, i) => (
+          <label key={k}>
+            {i ? 'End' : 'Start'} (Bangkok)
+            <input
+              type="datetime-local"
+              className={field}
+              name={k}
+              required
+              defaultValue={bangkok(c?.[k])}
+            />
+          </label>
+        ))}
+        <label>
+          Discount
+          <select className={field} name="kind" defaultValue={c?.kind}>
+            <option value="FIXED">Fixed amount</option>
+            <option value="PERCENT">Basis points (100 = 1%)</option>
+          </select>
+        </label>
+        {(
+          [
+            'value',
+            'minimum',
+            'priority',
+            'cap',
+            'quota',
+            'perUser',
+            'newDays',
+          ] as const
+        ).map((k, i) => (
+          <label key={k}>
+            {
+              [
+                'Amount or basis points',
+                'Minimum spend',
+                'Priority',
+                'Discount cap',
+                'Total uses',
+                'Uses per account',
+                'Account age under (days)',
+              ][i]
+            }
+            <input
+              type="number"
+              min={i === 1 || i === 2 ? 0 : 1}
+              required={i === 0}
+              className={field}
+              name={k}
+              defaultValue={c?.[k]}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="text-fg-muted">
+        Separate targets with commas. Use all, item, pokemon, item:5,
+        pokemon:25, category:medicine or type:water.
+      </p>
+      <label>
+        Include
+        <input
+          required
+          className={field}
+          name="include"
+          defaultValue={c?.include.join(', ') ?? 'all'}
+        />
+      </label>
+      <label>
+        Exclude
+        <input
+          className={field}
+          name="exclude"
+          defaultValue={c?.exclude.join(', ')}
+        />
+      </label>
+      <p>Leave groups unchecked to allow all.</p>
+      <div className="flex flex-wrap gap-3">
+        {tiers.map((t) => (
+          <label key={t}>
+            <input
+              type="checkbox"
+              name="tiers"
+              value={t}
+              defaultChecked={c?.tiers?.includes(t)}
+            />{' '}
+            {t}
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {[0, 1, 2].map((t) => (
+          <label key={t}>
+            <input
+              type="checkbox"
+              name="kyc"
+              value={t}
+              defaultChecked={c?.kyc?.includes(t)}
+            />{' '}
+            KYC {t}
+          </label>
+        ))}
+      </div>
+      <label className="block">
+        <input type="checkbox" name="firstOnly" defaultChecked={c?.firstOnly} />{' '}
+        First purchase only
+      </label>
+      <Button type="submit">Save draft</Button>
+      {notice && <p role="status">{notice}</p>}
+    </form>
   );
 }

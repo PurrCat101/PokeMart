@@ -1,3 +1,4 @@
+import {distribute} from './campaigns.js';
 import { registerDelivery, expireReceipts } from './receipts.js';
 import mysql, { Pool, RowDataPacket } from 'mysql2/promise';
 import { appendShipmentEvent } from './outbox.js';
@@ -108,7 +109,15 @@ export class ShippingWorker {
     // Run immediately, then start interval loops
     void this.processDueShipments();
     void this.syncDeliveryStatus();
-      void expireReceipts(this.pool).catch(error => console.error('Receipt sweep failed',error));
+    let sweeping=false;
+    const sweep=async()=>{
+      if(sweeping)return;
+      sweeping=true;
+      try { await expireReceipts(this.pool); await distribute(this.pool); }
+      catch(error){console.error('Commerce sweep failed',error);}
+      finally{sweeping=false;}
+    };
+    void sweep();
     void this.recoverFailedShipments();
 
     this.pollTimer = setInterval(() => {
@@ -123,6 +132,7 @@ export class ShippingWorker {
 
     this.recoveryTimer = setInterval(() => {
       this.lastHeartbeatAt = new Date();
+      void sweep();
       void this.recoverFailedShipments();
     }, this.recoveryIntervalMs);
   }

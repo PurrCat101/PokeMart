@@ -39,6 +39,7 @@ interface CartDrawerProps {
   onExecuteCheckout: (
     lines: CartItem[],
     onProgress: (current: number, total: number, itemName: string) => void,
+    quote?: {quoteId:string;couponCode?:string},
   ) => Promise<{ completed: CheckoutReceipt[]; errors: CheckoutFailure[] }>;
   /** Called after a receipt is closed: the review and the drawer both close. */
   onCheckoutDone: () => void;
@@ -250,7 +251,7 @@ export function CartDrawer({
 
           {hasInsufficientFunds && (
             <Alert tone="danger" title="Not enough balance">
-              Your wallet can&apos;t cover this order. Remove an item or reduce a quantity.
+              Review available discounts or reduce a quantity before paying.
             </Alert>
           )}
           {isPendingReview && (
@@ -277,7 +278,7 @@ export function CartDrawer({
             <Button
               variant="primary"
               onClick={onProceedToCheckout}
-              disabled={hasInsufficientFunds || blockedLines.length > 0 || isPendingReview}
+              disabled={blockedLines.length > 0 || isPendingReview}
               data-testid="cart-proceed-to-checkout"
               className="w-full"
             >

@@ -18,7 +18,7 @@ export interface OrderRow {
 
 /** Flattens one purchase from the API, whichever kind it is. */
 export function orderRow(p: PurchaseItem): OrderRow {
-  const common = { purchaseId: p.purchaseId, createdAt: p.createdAt, quantity: p.quantity, unitPrice: p.pricing.unitPrice, totalPrice: p.pricing.totalPrice };
+  const common = { purchaseId: p.purchaseId, createdAt: p.createdAt, quantity: p.quantity, unitPrice: p.pricing.unitPrice, totalPrice: p.pricing.netAmount ?? p.pricing.totalPrice };
   if (p.kind === "ITEM" && p.item) {
     return { ...common, kind: "item", idLabel: `#${String(p.item.id).padStart(4, "0")}`, name: titleCase(p.item.name) };
   }

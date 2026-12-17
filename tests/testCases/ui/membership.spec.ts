@@ -1,3 +1,6 @@
+import mysql from 'mysql2/promise';
+import { randomUUID } from 'node:crypto';
+import { kycUsers } from '../../support/data/kycUsers';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
 test('member sees half-year progress and own claims without reviewer controls', async ({ page }) => {
@@ -12,4 +15,41 @@ test('member sees half-year progress and own claims without reviewer controls', 
   await expect(page.getByText('Review claims')).toHaveCount(0);
   await page.getByText('My claims', { exact: true }).click();
   await expect(page.getByText('Refresh list')).toBeVisible();
+});
+
+test('marketing saves a tier campaign with Bangkok dates and different coupon counts', async ({ page }) => {
+  const admin = kycUsers['none-item'];
+  const pool = mysql.createPool(testConfig.mysql);
+  const name = 'UI-' + randomUUID();
+  let granted = false;
+  try {
+    await pool.execute("INSERT INTO admin_roles VALUES (?,'MARKETING')", [admin.userId]);
+    granted = true;
+    await page.goto('/');
+    await page.getByTestId('sign-in').click();
+    await page.getByTestId('login-email').fill(admin.email);
+    await page.getByTestId('login-password').fill(testConfig.auth.password);
+    await page.getByTestId('login-submit').click();
+    await expect(page.getByTestId('wallet-menu-button')).toBeVisible();
+    await page.goto('/settings');
+    await page.getByRole('button',{name:'Maybe later'}).click();
+    await page.getByText('Manage promotions', { exact: true }).click();
+    await page.getByLabel('Campaign name').fill(name);
+    await page.getByRole('combobox',{name:'Offer'}).selectOption('TIER');
+    await page.getByLabel('Start (Bangkok)').fill('2027-01-01T00:00');
+    await page.getByLabel('End (Bangkok)').fill('2027-02-01T00:00');
+    await page.getByLabel('Amount or basis points').fill('50');
+    await page.getByLabel('GOLD coupons').fill('5');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText(name + ' · DRAFT')).toBeVisible();
+    const [records] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT config FROM promotions WHERE config->>'$.name'=?",
+      [name],
+    );
+    expect(records[0].config).toMatchObject({ startsAt: '2027-01-01T00:00+07:00', grants: [1, 2, 5] });
+  } finally {
+    if (granted) await pool.execute('DELETE FROM admin_roles WHERE user_id=?', [admin.userId]);
+    await pool.execute("DELETE FROM promotions WHERE config->>'$.name'=?", [name]);
+    await pool.end();
+  }
 });

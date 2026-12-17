@@ -1,3 +1,4 @@
+import { price,coupon } from './pricing.js';
 import { commerceRoutes } from './commerce-routes.js';
 import { callPayment, finalizeTopUp } from './payments.js';
 import crypto from 'node:crypto';
@@ -200,13 +201,13 @@ function asPokemon(row: Row) { return { id: row.id, name: row.name, types: typeo
 // One DTO for both kinds: `kind` says which of pokemonId/pokemonName or itemId/itemName is present.
 function asPurchase(row: Row) {
   // checkoutId is present only for purchases made through POST /checkouts, so single purchases keep their original shape.
-  const common = { quantity: Number(row.quantity), unitPrice: Number(row.unitPrice), totalPrice: Number(row.totalPrice), createdAt: new Date(row.createdAt).toISOString(), ...(row.checkoutId ? { checkoutId: String(row.checkoutId) } : {}) };
+  const common = { ...(Number(row.discountAmount)?{discountAmount:Number(row.discountAmount),netAmount:Number(row.totalPrice)-Number(row.discountAmount)}:{}), quantity: Number(row.quantity), unitPrice: Number(row.unitPrice), totalPrice: Number(row.totalPrice), createdAt: new Date(row.createdAt).toISOString(), ...(row.checkoutId ? { checkoutId: String(row.checkoutId) } : {}) };
   return row.kind === 'POKEMON'
     ? { id: row.id, kind: row.kind, pokemonId: Number(row.pokemonId), pokemonName: row.pokemonName, ...common }
     : { id: row.id, kind: row.kind, itemId: Number(row.itemId), itemName: row.itemName, ...common };
 }
 const PURCHASE_SELECT = `SELECT p.id, p.kind, p.pokemon_source_id AS pokemonId, pr.name AS pokemonName, p.item_source_id AS itemId, ir.name AS itemName,
-  p.quantity, p.unit_price AS unitPrice, p.total_price AS totalPrice, p.created_at AS createdAt, p.checkout_id AS checkoutId
+  p.quantity, p.unit_price AS unitPrice, p.total_price AS totalPrice, p.discount_amount AS discountAmount, p.created_at AS createdAt, p.checkout_id AS checkoutId
   FROM purchases p
   LEFT JOIN pokemon_reference pr ON pr.source_id = p.pokemon_source_id
   LEFT JOIN item_reference ir ON ir.source_id = p.item_source_id`;
@@ -561,7 +562,7 @@ function parsePurchaseLine(body: unknown, withId = true): PurchaseLine {
   const invalid = (field: string, message: string) => new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field, message }]);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('body', 'must be an object');
   const candidate = body as Row;
-  if (Object.keys(candidate).some((field) => (field !== 'purchaseId' || !withId) && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw invalid('body', 'contains unknown fields');
+  if (Object.keys(candidate).some((field) => (!['purchaseId','quoteId','couponCode'].includes(field) || !withId) && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw invalid('body', 'contains unknown fields');
   if (withId && (typeof candidate.purchaseId !== 'string' || !validUuid.test(candidate.purchaseId))) throw invalid('purchaseId', 'must be a UUID');
   if (candidate.pokemonId !== undefined && candidate.itemId !== undefined) throw invalid('body', 'provide either pokemonId or itemId, not both');
   const kind = candidate.itemId !== undefined ? 'item' : 'pokemon';
@@ -576,6 +577,7 @@ async function createPurchase(userId: string, body: unknown): Promise<Row> {
   const kycGate = await prefetchKyc(`SELECT required_kyc_level AS required FROM listings WHERE ${product.column}=?`, productId, userId); // before a pool connection is taken
   const connection = await pool.getConnection();
   try {
+    await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await connection.beginTransaction();
     const [listings] = await connection.query(`SELECT l.price, l.stock, l.active, l.required_kyc_level, r.name FROM listings l JOIN ${product.reference} r ON r.source_id=l.${product.column} WHERE l.${product.column}=? FOR UPDATE`, [productId]);
     const listing = (listings as Row[])[0];
@@ -588,15 +590,17 @@ async function createPurchase(userId: string, body: unknown): Promise<Row> {
     if (Number(listing.stock) < quantity) throw new AppError(409, 'INSUFFICIENT_STOCK', 'Insufficient stock');
     const [wallets] = await connection.query('SELECT balance FROM user_wallet WHERE user_id=? FOR UPDATE', [userId]);
     const wallet = (wallets as Row[])[0]; const total = Number(listing.price) * quantity;
-    if (!wallet || Number(wallet.balance) < total) throw new AppError(422, 'INSUFFICIENT_FUNDS', 'Insufficient funds');
+    const pricing=await price(connection,userId,[{kind,productId,quantity}],kycGate(),body as Row,{kind:'PURCHASE',id:purchaseId});
+    if (!wallet || Number(wallet.balance) < pricing.summary.netTotal) throw new AppError(422, 'INSUFFICIENT_FUNDS', 'Insufficient funds');
     const createdAt = new Date();
     await connection.query(`INSERT INTO purchases (id,user_id,${product.column},quantity,unit_price,total_price,created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, [purchaseId, userId, productId, quantity, listing.price, total, createdAt]);
     await connection.query('INSERT INTO shipments (purchase_id, processing_status, delivery_status, attempt_count, next_attempt_at, created_at, updated_at) VALUES (?, "PENDING", "WAITING_FOR_SHIPMENT", 0, ?, ?, ?)', [purchaseId, createdAt, createdAt, createdAt]);
     await connection.query(`UPDATE listings SET stock=stock-? WHERE ${product.column}=?`, [quantity, productId]);
-    await recordSale(connection,userId,'PURCHASE',purchaseId,total,createdAt);
+    await recordSale(connection,userId,'PURCHASE',purchaseId,total,createdAt,pricing.summary.discountTotal);
+    if(pricing.summary.discountTotal)await connection.execute('UPDATE purchases SET discount_amount=? WHERE id=?',[pricing.summary.discountTotal,purchaseId]);
     await connection.query(`INSERT INTO user_inventory (user_id,${product.column},quantity) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)`, [userId, productId, quantity]);
-    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: purchaseId, occurredAt: createdAt, data: { purchaseId, lineCount: 1, totalPrice: total } });
-    const response = asPurchase({ id: purchaseId, kind: kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: productId, pokemonName: listing.name, itemId: productId, itemName: listing.name, quantity, unitPrice: listing.price, totalPrice: total, createdAt });
+    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: purchaseId, occurredAt: createdAt, data: { purchaseId, lineCount: 1, totalPrice: pricing.summary.netTotal } });
+    const response = asPurchase({ discountAmount:pricing.summary.discountTotal,id: purchaseId, kind: kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: productId, pokemonName: listing.name, itemId: productId, itemName: listing.name, quantity, unitPrice: listing.price, totalPrice: total, createdAt });
     await connection.commit(); return response;
   } catch (error) {
     await connection.rollback();
@@ -625,7 +629,7 @@ function parseCheckout(body: unknown): { checkoutId: string; lines: PurchaseLine
   const invalid = (field: string, message: string) => new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field, message }]);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('body', 'must be an object');
   const candidate = body as Row;
-  if (Object.keys(candidate).some((field) => field !== 'checkoutId' && field !== 'lines')) throw invalid('body', 'contains unknown fields');
+  if (Object.keys(candidate).some((field) => !['checkoutId','lines','quoteId','couponCode'].includes(field))) throw invalid('body', 'contains unknown fields');
   if (typeof candidate.checkoutId !== 'string' || !validUuid.test(candidate.checkoutId)) throw invalid('checkoutId', 'must be a UUID');
   if (!Array.isArray(candidate.lines) || candidate.lines.length < 1 || candidate.lines.length > MAX_CHECKOUT_LINES) throw invalid('lines', `must be an array of 1 to ${MAX_CHECKOUT_LINES} lines`);
   const lines = candidate.lines.map((raw: unknown, index: number): PurchaseLine => {
@@ -658,7 +662,8 @@ async function findStoredCheckout(checkoutId: string, userId: string, hash: stri
 
 async function createCheckout(userId: string, body: unknown): Promise<CheckoutResult> {
   const { checkoutId, lines } = parseCheckout(body);
-  const hash = checkoutHash(lines);
+  const code=coupon(body as Row);
+  const hash = code?crypto.createHash('sha256').update(checkoutHash(lines)+code).digest('hex'):checkoutHash(lines);
   const stored = await findStoredCheckout(checkoutId, userId, hash);
   if (stored) return stored;
   // KYC is an HTTP call: do it before a pool connection is taken. Fail closed only when some line needs a level.
@@ -675,6 +680,7 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
   const connection = await pool.getConnection();
   let claimed = false;
   try {
+    await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await connection.beginTransaction();
     // Claim the id first. A second identical request blocks here until the first commits or rolls back.
     await connection.query('INSERT INTO checkouts (id, user_id, request_hash) VALUES (?, ?, ?)', [checkoutId, userId, hash]);
@@ -710,7 +716,8 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
     const total = lines.reduce((sum, line) => sum + Number((at(line) as Row).price) * line.quantity, 0);
     const [wallets] = await connection.query('SELECT balance FROM user_wallet WHERE user_id=? FOR UPDATE', [userId]);
     const wallet = (wallets as Row[])[0];
-    if (!wallet || Number(wallet.balance) < total) throw new AppError(422, 'INSUFFICIENT_FUNDS', 'Insufficient funds');
+    const pricing=await price(connection,userId,lines,kyc,body as Row,{kind:'CHECKOUT',id:checkoutId});
+    if (!wallet || Number(wallet.balance) < pricing.summary.netTotal) throw new AppError(422, 'INSUFFICIENT_FUNDS', 'Insufficient funds');
 
     const createdAt = new Date(); const purchases: Row[] = [];
     for (const line of lines) {
@@ -720,12 +727,14 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
       await connection.query('INSERT INTO shipments (purchase_id, processing_status, delivery_status, attempt_count, next_attempt_at, created_at, updated_at) VALUES (?, "PENDING", "WAITING_FOR_SHIPMENT", 0, ?, ?, ?)', [purchaseId, createdAt, createdAt, createdAt]);
       await connection.query(`UPDATE listings SET stock=stock-? WHERE ${product.column}=?`, [line.quantity, line.productId]);
       await connection.query(`INSERT INTO user_inventory (user_id,${product.column},quantity) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)`, [userId, line.productId, line.quantity]);
-      purchases.push(asPurchase({ id: purchaseId, kind: line.kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: line.productId, pokemonName: listing.name, itemId: line.productId, itemName: listing.name, quantity: line.quantity, unitPrice: listing.price, totalPrice: lineTotal, createdAt, checkoutId }));
+      const discountAmount=pricing.lines[purchases.length].discountAmount;
+      if(discountAmount)await connection.execute('UPDATE purchases SET discount_amount=? WHERE id=?',[discountAmount,purchaseId]);
+      purchases.push(asPurchase({ discountAmount,id: purchaseId, kind: line.kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: line.productId, pokemonName: listing.name, itemId: line.productId, itemName: listing.name, quantity: line.quantity, unitPrice: listing.price, totalPrice: lineTotal, createdAt, checkoutId }));
     }
-    await recordSale(connection,userId,'CHECKOUT',checkoutId,total,createdAt);
-    const response = { checkoutId, purchases };
+    await recordSale(connection,userId,'CHECKOUT',checkoutId,total,createdAt,pricing.summary.discountTotal);
+    const response = { checkoutId, purchases,...((body as Row).quoteId?{summary:pricing.summary}:{}) };
     await connection.query('UPDATE checkouts SET response_json=? WHERE id=?', [JSON.stringify(response), checkoutId]);
-    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: checkoutId, occurredAt: createdAt, data: { checkoutId, lineCount: lines.length, totalPrice: total } });
+    await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: checkoutId, occurredAt: createdAt, data: { checkoutId, lineCount: lines.length, totalPrice: pricing.summary.netTotal } });
     await connection.commit();
     return { replayed: false, body: response };
   } catch (error) {
@@ -738,6 +747,20 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
     throw error;
   } finally { connection.release(); }
 }
+app.post('/pokemart/v1/checkout-quotes',authenticate,async(req,res)=>{
+  if(!req.body||Object.keys(req.body).some(k=>!['lines','couponCode'].includes(k)))throw new AppError(400,'VALIDATION_ERROR','Invalid quote');
+  const {lines}=parseCheckout({...req.body,checkoutId:crypto.randomUUID()});
+  const user=userId(res);
+  const kyc=await fetchKyc(user).catch(()=>null);
+  const {transaction}=await import('./commerce.js');
+  res.json(await transaction(pool,db=>price(db,user,lines,kyc,req.body)));
+});
+app.get('/pokemart/v1/checkouts/:id',authenticate,async(req,res)=>{
+  const [records]=await pool.query('SELECT response_json FROM checkouts WHERE id=? AND user_id=?',[req.params.id,userId(res)]);
+  const stored=(records as Row[])[0]?.response_json;
+  if(!stored)throw new AppError(404,'CHECKOUT_NOT_FOUND','Checkout not found');
+  res.json(stored);
+});
 app.post('/pokemart/v1/checkouts', authenticate, async (req, res, next) => {
   try {
     const result = await createCheckout(userId(res), req.body);

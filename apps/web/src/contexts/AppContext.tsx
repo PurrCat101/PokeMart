@@ -222,7 +222,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Buys the whole bag in one request, so it is all-or-nothing: either every line is bought, or none is and the
   // wallet, stock and inventory are untouched. One checkoutId per bag is kept across uncertain tries, so a retry
   // after a lost answer gets the stored result back instead of buying the bag twice.
-  const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void) => {
+  const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void, quote?:{quoteId:string;couponCode?:string}) => {
     const completed: CheckoutReceipt[] = [];
     const errors: CheckoutFailure[] = [];
     onProgress(1, 1, "your cart");
@@ -234,7 +234,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lines.map((line) => ({
           ...(line.kind === "pokemon" ? { pokemonId: line.item.pokemon.id } : { itemId: line.item.id }),
           quantity: line.quantity,
-        })) as CheckoutLineRequest[],
+        })) as CheckoutLineRequest[], quote,
       );
       // The server returns one purchase per line, in the order of the bag it first received.
       result.purchases.forEach((purchase, i) => {
@@ -244,7 +244,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           kind: line.kind,
           name: (line.kind === "pokemon" ? purchase.pokemon?.name : purchase.item?.name.replaceAll("-", " ")) ?? lineName(line),
           quantity: purchase.quantity,
-          totalPrice: purchase.pricing.totalPrice,
+          totalPrice: purchase.pricing.netAmount ?? purchase.pricing.totalPrice,
         });
       });
       purchaseAttempts.current.settle(lines);

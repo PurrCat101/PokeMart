@@ -140,6 +140,8 @@ export interface PurchaseItem {
   };
   quantity: number;
   pricing: {
+    netAmount?: number;
+    discountAmount?: number;
     unitPrice: number;
     totalPrice: number;
   };

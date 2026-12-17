@@ -379,6 +379,123 @@ paths:
       responses:
         "200": { description: Success }
         default: { description: Request rejected }
+  /pokemart/v1/promotions:
+    get:
+      summary: get promotions
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/me/coupons:
+    get:
+      summary: get me/coupons
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/checkouts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: get checkouts/:id
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions:
+    get:
+      summary: get admin/promotions
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+    post:
+      summary: post admin/promotions
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions/{id}/edit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/promotions/:id/edit
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions/{id}/publish:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/promotions/:id/publish
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions/{id}/pause:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/promotions/:id/pause
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions/{id}/resume:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/promotions/:id/resume
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/checkout-quotes:
+    post:
+      summary: Check stock, eligibility and discounts without reserving inventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: {$ref: '#/components/schemas/CheckoutLine'}
+                couponCode: { type: string }
+      responses:
+        "200": { description: Quote with expiration, line discounts and totals }
+        default: { description: Request rejected }
   /pokemart/v1/wallet:
     security:
       - bearerAuth: []
@@ -1074,6 +1191,8 @@ components:
       additionalProperties: false
       required: [checkoutId, lines]
       properties:
+        quoteId: { type: string, format: uuid }
+        couponCode: { type: string }
         checkoutId:
           type: string
           format: uuid
@@ -1088,6 +1207,7 @@ components:
       type: object
       required: [checkoutId, purchases]
       properties:
+        summary: { type: object }
         checkoutId:
           type: string
           format: uuid
@@ -1104,6 +1224,8 @@ components:
         - required: [itemId]
       additionalProperties: false
       properties:
+        quoteId: { type: string, format: uuid }
+        couponCode: { type: string }
         purchaseId:
           type: string
           format: uuid
@@ -1146,6 +1268,8 @@ components:
         quantity:
           type: integer
           minimum: 1
+        discountAmount: { type: integer, minimum: 0 }
+        netAmount: { type: integer, minimum: 0 }
         unitPrice:
           type: integer
           minimum: 0
@@ -1233,7 +1357,7 @@ components:
           enum: [PENDING, PROCESSING, RETRY_WAIT, LABEL_CREATED, FAILED, UNKNOWN]
         deliveryStatus:
           type: string
-          enum: [WAITING_FOR_SHIPMENT, LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED]
+          enum: [WAITING_FOR_SHIPMENT, LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED, REFUSED]
         trackingNumber:
           type: string
           nullable: true

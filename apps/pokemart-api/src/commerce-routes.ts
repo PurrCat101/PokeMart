@@ -1,3 +1,4 @@
+import {campaigns,publicCampaigns} from './campaigns.js';
 import { Router } from 'express';
 import type { Pool } from 'mysql2/promise';
 import { command, reject, role, rows, transaction } from './commerce.js';
@@ -9,8 +10,9 @@ export function commerceRoutes(
   authenticate: import('express').RequestHandler,
 ) {
   const router = Router({ caseSensitive: true, strict: true });
+  router.get('/promotions',async(req,res)=>{res.json(await publicCampaigns(pool))});
   router.use((req, res, next) =>
-    /^\/(membership|loyalty|admin|me\/claims|purchases\/[^/]+\/(accept|receipt|claims))(\/|$)/.test(
+    /^\/(membership|loyalty|me\/coupons|admin|me\/claims|purchases\/[^/]+\/(accept|receipt|claims))(\/|$)/.test(
       req.path,
     )
       ? authenticate(req, res, next)
@@ -175,5 +177,6 @@ export function commerceRoutes(
       ),
     });
   });
+  campaigns(router,pool);
   return router;
 }
