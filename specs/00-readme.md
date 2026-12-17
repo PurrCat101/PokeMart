@@ -6,7 +6,9 @@
 
 > เพิ่ม Shipping integration lab ตาม [`10-shipping-integration.md`](10-shipping-integration.md): PokéMart บันทึก shipment job ลง MySQL แล้ว worker เรียก Express Shipping Mock ผ่าน HTTP; การทดสอบส่วนนี้ไม่ใช้ WireMock.
 
-![PokéMart API test architecture flow](images/pokemart-api-test-architecture-flow.png)
+![01 ระบบปัจจุบันและเส้นทางเรียกบริการ](images/PokMart-System-Architecture.png)
+
+ดู [04 การทดสอบปัจจุบัน](images/PokMart-Testing-Architecture.png) หรืออ่าน [แผนพัฒนา](19-commerce-plan.md) พร้อม [02 โครงสร้างระบบตามแผน](images/PokMart-Target-System.png) และ [03 กระบวนการธุรกิจที่เสนอ](images/PokMart-Business-Architecture.png) ภาพต้นฉบับอยู่ใน [Drawdy](https://drawdy.io/?canvas=6b0ef2f7032bb0c1ecaa0061)
 
 - **BFF** เป็นทางเข้าสำหรับ client ที่ `/api` ตรวจ request, ส่งต่อไปยัง service และดูแล contract ฝั่ง public
 - **PokéMart API** อยู่ใต้ `/pokemart/v1` และเป็นเจ้าของ business rules, purchase, duplicate detection และการเข้าถึงฐานข้อมูล
@@ -149,6 +151,12 @@ npm run test:e2e
 | [`12-kyc.md`](12-kyc.md) | KYC levels และ purchase gating |
 | [`13-notifications.md`](13-notifications.md) | Notification service ผ่าน RabbitMQ, outbox และ lab เรื่อง notification storm (implemented: ชุดเทส NOI-001 ถึง NOI-010 ผ่านใน `hardened`, โหมด `naive` แดงตามที่ออกแบบ) |
 | [`14-auth-sessions.md`](14-auth-sessions.md) | Refresh rotation, logout และ session revocation (implemented: migration 015/016, เทส AUTH-RF) |
+| [19 — แผนรวมและจุดตัดสินใจ](19-commerce-plan.md) | ร่างก่อนพัฒนา เริ่มอ่านที่นี่สำหรับลำดับงาน ผลกระทบและเกณฑ์ตรวจรับ |
+| [15 — Wallet Ledger](15-wallet-ledger.md) | ร่างบัญชีเงินและยอดขายสุทธิ |
+| [16 — Membership และ Loyalty](16-membership-loyalty.md) | ร่างการจัดระดับ 1 มกราคมและ 1 กรกฎาคมและรีเซ็ตแต้มรายปี |
+| [17 — Promotion และ Coupon](17-promotion-coupon.md) | ร่างราคา ส่วนลด การจองสิทธิ์เฉพาะตอนซื้อ และการยืนยันยอด |
+| [18 — Back Office](18-back-office.md) | ร่างการตั้งค่าโปร เกณฑ์สมาชิก และแจกคูปองตามระดับ |
+| [20 — ยืนยันรับ เคลม และคืนเงิน](20-receipt-claims-refunds.md) | ร่างการปฏิเสธรับ การพิจารณาหลังบ้าน คืนเงินเข้า Wallet และปิดยอดสมาชิก |
 | [`shipping-mock-openapi.yaml`](shipping-mock-openapi.yaml) | Express Shipping Mock API รวม endpoint จำลอง fault และปรับสถานะการจัดส่ง |
 | [`PROGRESS.md`](PROGRESS.md) | สถานะงานและ validation ที่ทำแล้ว |
 

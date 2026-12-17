@@ -6,6 +6,15 @@
 
 ![PokéMart system architecture: Browser และ Playwright เรียกผ่าน BFF ไปยัง PokéMart API, MySQL, KYC, worker, RabbitMQ และ mock ต่างๆ](specs/images/PokMart-System-Architecture.png)
 
+[เปิดบอร์ด Drawdy เพื่อดูและแก้ไขแผนภาพทั้ง 4 ภาพ](https://drawdy.io/?canvas=6b0ef2f7032bb0c1ecaa0061)
+
+| ภาพ | ขอบเขต |
+|---|---|
+| [01 System Architecture](specs/images/PokMart-System-Architecture.png) | ระบบปัจจุบัน บริการใน Docker พอร์ต และเครื่องมือ |
+| [02 Target System](specs/images/PokMart-Target-System.png) | แผนพัฒนาตามสเปก 15–20 แยกหน้าร้าน หลังบ้าน และงานตามรอบ |
+| [03 Business Architecture](specs/images/PokMart-Business-Architecture.png) | ขั้นตอนที่เสนอสำหรับการซื้อ ยืนยันรับ เคลม คืนเงิน และประเมินสมาชิก |
+| [04 Testing Architecture](specs/images/PokMart-Testing-Architecture.png) | ชุดทดสอบปัจจุบัน Playwright, WireMock, Toxiproxy และ Allure |
+
 | Service | URL (local) | หน้าที่ |
 |---|---|---|
 | Web | `http://localhost:4003` | Next.js: catalog (`/`), bag/checkout, wallet, ประวัติคำสั่งซื้อและสถานะจัดส่ง (`/orders`) รันแยกด้วย `npm run dev` |
