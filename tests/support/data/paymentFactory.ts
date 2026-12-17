@@ -20,7 +20,7 @@ export function paymentData(seed: number) {
 export async function paymentSandbox(data: ReturnType<typeof paymentData>) {
   const db = mysql.createPool({ ...testConfig.mysql, connectionLimit: 1 });
   try {
-    for (const table of ['top_ups', 'user_wallet', 'outbox_events']) {
+    for (const table of ['top_ups', 'user_wallet', 'wallet_entries', 'outbox_events']) {
       await db.query(`CREATE TEMPORARY TABLE template_${table} LIKE ${table}`);
       await db.query(`CREATE TEMPORARY TABLE ${table} LIKE template_${table}`);
     }

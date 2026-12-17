@@ -8,11 +8,7 @@ import { appendOutboxEvent } from './outbox.js';
 
 type Row = Record<string, any>;
 
-class AppError extends Error {
-  constructor(public status: number, public code: string, message: string, public details: unknown[] = []) {
-    super(message);
-  }
-}
+import { AppError, recordSale, transactions } from './ledger.js';
 
 const port = Number(process.env.PORT ?? 4000);
 const serviceName = 'pokemart-api';
@@ -596,7 +592,7 @@ async function createPurchase(userId: string, body: unknown): Promise<Row> {
     await connection.query(`INSERT INTO purchases (id,user_id,${product.column},quantity,unit_price,total_price,created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, [purchaseId, userId, productId, quantity, listing.price, total, createdAt]);
     await connection.query('INSERT INTO shipments (purchase_id, processing_status, delivery_status, attempt_count, next_attempt_at, created_at, updated_at) VALUES (?, "PENDING", "WAITING_FOR_SHIPMENT", 0, ?, ?, ?)', [purchaseId, createdAt, createdAt, createdAt]);
     await connection.query(`UPDATE listings SET stock=stock-? WHERE ${product.column}=?`, [quantity, productId]);
-    await connection.query('UPDATE user_wallet SET balance=balance-? WHERE user_id=?', [total, userId]);
+    await recordSale(connection,userId,'PURCHASE',purchaseId,total,createdAt);
     await connection.query(`INSERT INTO user_inventory (user_id,${product.column},quantity) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)`, [userId, productId, quantity]);
     await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: purchaseId, occurredAt: createdAt, data: { purchaseId, lineCount: 1, totalPrice: total } });
     const response = asPurchase({ id: purchaseId, kind: kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: productId, pokemonName: listing.name, itemId: productId, itemName: listing.name, quantity, unitPrice: listing.price, totalPrice: total, createdAt });
@@ -725,7 +721,7 @@ async function createCheckout(userId: string, body: unknown): Promise<CheckoutRe
       await connection.query(`INSERT INTO user_inventory (user_id,${product.column},quantity) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)`, [userId, line.productId, line.quantity]);
       purchases.push(asPurchase({ id: purchaseId, kind: line.kind === 'item' ? 'ITEM' : 'POKEMON', pokemonId: line.productId, pokemonName: listing.name, itemId: line.productId, itemName: listing.name, quantity: line.quantity, unitPrice: listing.price, totalPrice: lineTotal, createdAt, checkoutId }));
     }
-    await connection.query('UPDATE user_wallet SET balance=balance-? WHERE user_id=?', [total, userId]);
+    await recordSale(connection,userId,'CHECKOUT',checkoutId,total,createdAt);
     const response = { checkoutId, purchases };
     await connection.query('UPDATE checkouts SET response_json=? WHERE id=?', [JSON.stringify(response), checkoutId]);
     await appendOutboxEvent(connection, { type: 'order.placed', userId, referenceId: checkoutId, occurredAt: createdAt, data: { checkoutId, lineCount: lines.length, totalPrice: total } });
@@ -806,6 +802,9 @@ app.post('/pokemart/v1/notifications/:id/read', authenticate, async (req, res, n
   } catch (error) { next(error); }
 });
 
+app.get(['/pokemart/v1/wallet/transactions','/pokemart/v1/wallet/transactions/:id'], authenticate, async (req,res) => {
+  res.json(await transactions(pool,userId(res),req.query,jwtSecret,req.params.id as string | undefined));
+});
 app.get('/pokemart/v1/wallet/top-ups/:id', authenticate, async (req, res, next) => {
   try {
     const topUpId = req.params.id;

@@ -253,6 +253,11 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  transactions(params: URLSearchParams) {
+    return request<{ items: Array<{entryId:string; kind:string; referenceId:string; delta:number; balanceAfter:number; occurredAt:string}>; nextCursor:string|null }>(
+      "/api/wallet/transactions?" + params.toString()
+    );
+  },
   async getTopUp(id: string): Promise<TopUp> {
     return request<TopUp>("/api/wallet/top-ups/" + encodeURIComponent(id));
   },

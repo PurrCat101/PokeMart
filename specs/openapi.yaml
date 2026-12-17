@@ -181,6 +181,28 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /api/wallet/transactions:
+    get:
+      summary: Wallet history ordered by descending sequence
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: kind, schema: { type: string, enum: [OPENING, TOP_UP, PURCHASE, CHECKOUT, REFUND] } }
+        - { in: query, name: from, schema: { type: string, format: date-time } }
+        - { in: query, name: to, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Transactions and nextCursor }
+        '400': { description: Invalid cursor or filters }
+  /api/wallet/transactions/{entryId}:
+    get:
+      summary: One wallet transaction belonging to the signed-in customer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: entryId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Wallet transaction including delta and balanceAfter }
+        '404': { description: Transaction not found }
   /api/wallet:
     get:
       tags: [Wallet]

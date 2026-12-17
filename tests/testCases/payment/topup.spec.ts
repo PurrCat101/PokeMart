@@ -35,6 +35,8 @@ async function verify(status: 'COMPLETED' | 'FAILED' | 'UNKNOWN' | 'PENDING') {
   const [rows] = await db.execute<RowDataPacket[]>(
     'SELECT balance FROM user_wallet WHERE user_id=?', [userId]);
   expect(Number(rows[0].balance)).toBe(walletBalance + (status === 'COMPLETED' ? 50 : 0));
+  const [entries] = await db.execute<RowDataPacket[]>("SELECT delta, balance_after FROM wallet_entries WHERE kind='TOP_UP' AND reference_id=?", [id]);
+  expect(entries).toEqual(status === 'COMPLETED' ? [{delta: 50, balance_after: walletBalance + 50}] : []);
   const [events] = await db.execute<RowDataPacket[]>(
     'SELECT type FROM outbox_events WHERE reference_id=?', [id]);
   const terminal = status === 'COMPLETED' || status === 'FAILED';
