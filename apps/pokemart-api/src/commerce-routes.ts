@@ -29,7 +29,7 @@ export function commerceRoutes(
         rights !== 'ADMIN' &&
         !(
           rights === 'MARKETING' &&
-          /^\/admin\/(promotions|coupon-plans)/.test(req.path)
+          /^\/admin\/(promotions|coupon-plans|coupon-runs)/.test(req.path)
         )
       )
         reject('ADMIN_FORBIDDEN', 403);

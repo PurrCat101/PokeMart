@@ -4,9 +4,22 @@ import { expect, test } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
 import { kycUsers } from '../../support/data/kycUsers';
 import { openBag, newCheckoutId, closeBag } from '../../support/utils/checkoutBag';
-import { allocate } from '../../../apps/pokemart-api/src/pricing';
+import { cutoffs, expiry } from '../../../apps/pokemart-api/src/campaigns';
+import { allocate, type Campaign } from '../../../apps/pokemart-api/src/pricing';
 import { rows } from '../../../apps/pokemart-api/src/commerce';
 
+test('monthly allocation follows Bangkok cutoffs and validity is exclusive', () => {
+  const c = {
+    startsAt: '2026-12-01T00:06+07:00',
+    endsAt: '2027-03-01T00:05+07:00',
+    schedule: 'MONTHLY',
+    monthEnd: true,
+  } as Campaign;
+  const dates = cutoffs(c, Date.parse('2027-04-01'));
+  expect(dates.map((d) => d.toISOString())).toEqual(['2026-12-31T17:05:00.000Z', '2027-01-31T17:05:00.000Z']);
+  expect(expiry(c, dates[1]).toISOString()).toBe('2027-02-28T17:00:00.000Z');
+  expect(expiry({ ...c, validityDays: 1 }, dates[1]).toISOString()).toBe('2027-02-01T17:05:00.000Z');
+});
 test('largest remainder allocation is stable across bag order', () => {
   const lines = [2, 1].map((productId) => ({ kind: 'item' as const, productId, quantity: 1 }));
   expect(allocate(lines, [4, 4], 3)).toEqual([1, 2]);
@@ -61,7 +74,17 @@ for (const mode of ['CODE', 'AUTO', 'TIER']) {
         if (mode === 'TIER') {
           const coupons = async () =>
             (await (await api.get('/api/me/coupons')).json()).items.filter((c: { name: string }) => c.name === code);
-          couponCode = (await coupons())[0].code;
+          const preview = await (await api.get(path + '/' + id + '/preview', { headers: headers() })).json();
+          expect(preview.budget).toBe(3);
+          const [a, b] = await Promise.all([coupons(), coupons()]);
+          expect(a).toEqual(b);
+          couponCode = a[0].code;
+          const runs = await (await api.get('/api/admin/coupon-runs', { headers: headers() })).json();
+          const run = runs.items.find((r: { name: string }) => r.name === code);
+          expect(run).toMatchObject({ status: 'COMPLETED', issued: preview.coupons });
+          expect(
+            (await api.post('/api/admin/coupon-runs/' + run.id + '/retry', { headers: headers(), data: {} })).status(),
+          ).toBe(409);
           expect(await coupons()).toHaveLength(1);
         }
         const lines = bag.ids.map((pokemonId) => ({ pokemonId, quantity: 1 }));

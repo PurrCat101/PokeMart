@@ -25,12 +25,12 @@ Write requests use JSON and a UUID Idempotency-Key. Include If-Match with the cu
 
 Open Settings → Membership → Manage promotions as MARKETING or ADMIN. Save a draft, verify the offer and Bangkok dates, then publish it. Edit drafts directly. Pause a published offer to stop redemption. To change its terms, create a new draft and keep the old campaign paused.
 
-- Use automatic discounts, a shared code, or individual coupons issued per membership period. For different discount values per tier, create separate tier campaigns. Set the other two allocations to zero.
+- Use automatic discounts, a shared code, or individual coupons issued once at campaign start or monthly on the first day at the selected Bangkok time. For different discount values per tier, create separate tier campaigns. Set the other two allocations to zero.
 - Target one or more products with `pokemon:25` or `item:5`. Groups use `type:water`, `category:medicine`, `pokemon`, `item`, or `all`. Exclusions take priority.
 - Leave optional caps, quotas and audience groups blank for unrestricted offers. A percentage of 12.50% takes 1250 basis points. Minimum spend applies to matching products.
-- Personal coupons appear in Settings → My coupons. The shipping worker checks for new allocations during recovery sweeps. Opening the coupon list also checks the signed-in account. Each campaign allocates once per slot and half-year. Eligibility is checked again at checkout.
+- Personal coupons appear in Settings → My coupons. The shipping worker checks for new allocations during recovery sweeps. Opening the coupon list also checks the signed-in account. Each scheduled cutoff uses the membership tier at that cutoff. The campaign end, validity period and optional month-end limit determine expiration. The earliest limit wins.
 - Review and pay shows the quoted net amount. Enter one code or leave it empty to use the best automatic discount. Quotes expire within five minutes. Reopen checkout after an expired quote. Successful checkout retries with the same basket, code and checkout ID return the recorded result.
 
 ## Scope
 
-This lab uses the campaign itself as the half-year distribution plan. It does not yet provide a separate run dashboard, manual run retries, budget preview or independent issuance schedules. Membership policy changes are available through the admin API. The web console does not expose the audit log or policy editor. Use a separate test database since lab fixtures reset wallet balances directly.
+Tier campaigns include an issuance schedule. Review the first run estimate on the draft. Use Coupon runs to check issuance and retry failed runs. A preview uses current account information and may change before the cutoff. Historical activation status is not tracked. Membership policy changes are available through the admin API. The web console does not expose the audit log or policy editor. Use a separate test database since lab fixtures reset wallet balances directly.

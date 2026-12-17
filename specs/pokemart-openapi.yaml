@@ -496,6 +496,34 @@ paths:
       responses:
         "200": { description: Quote with expiration, line discounts and totals }
         default: { description: Request rejected }
+  /pokemart/v1/admin/coupon-runs:
+    get:
+      summary: get admin/coupon-runs
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/coupon-runs/{id}/retry:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/coupon-runs/:id/retry
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "202": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/promotions/{id}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: get admin/promotions/:id/preview
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
   /pokemart/v1/wallet:
     security:
       - bearerAuth: []

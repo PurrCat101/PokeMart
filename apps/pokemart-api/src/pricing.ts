@@ -24,6 +24,10 @@ export type Campaign = {
   quota?: number;
   perUser?: number;
   grants?: number[];
+  schedule?: 'MONTHLY' | 'ONCE';
+  issueTime?: string;
+  validityDays?: number;
+  monthEnd?: boolean;
 };
 const integer = (n: number, min = 1, max = 2147483647) =>
   Number.isSafeInteger(n) && n >= min && n <= max;
@@ -51,7 +55,14 @@ export function validate(c: Campaign) {
       ? typeof c.code !== 'string' || !/^([A-Z0-9-]{3,32})$/.test(c.code)
       : c.code !== undefined) ||
     (c.mode === 'TIER' &&
-      (!Array.isArray(c.grants) ||
+      ((c.schedule !== undefined &&
+        !['ONCE', 'MONTHLY'].includes(c.schedule)) ||
+        (c.issueTime !== undefined &&
+          (typeof c.issueTime !== 'string' ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.issueTime))) ||
+        (c.validityDays !== undefined && !integer(c.validityDays, 1, 365)) ||
+        (c.monthEnd !== undefined && typeof c.monthEnd !== 'boolean') ||
+        !Array.isArray(c.grants) ||
         c.grants.length !== 3 ||
         !c.grants.some(Boolean) ||
         !c.grants.every((v) => integer(v, 0, 20)))) ||
@@ -149,7 +160,7 @@ export async function price(
   const [grant] = code
     ? await rows(
         db,
-        'SELECT * FROM coupon_grants WHERE code=? AND user_id=? AND used_at IS NULL' +
+        'SELECT * FROM coupon_grants WHERE code=? AND user_id=? AND used_at IS NULL AND (expires_at IS NULL OR expires_at>NOW(3))' +
           (sale ? ' FOR UPDATE' : ''),
         [code, user],
       )
@@ -172,7 +183,11 @@ export async function price(
       (!kyc || kyc.status !== 'ACTIVE' || !c.kyc.includes(kyc.level))
     )
       continue;
-    if (c.tiers && !c.tiers.includes((await member(db, user, now)).tier))
+    if (
+      c.mode !== 'TIER' &&
+      c.tiers &&
+      !c.tiers.includes((await member(db, user, now)).tier)
+    )
       continue;
     if (
       c.firstOnly &&
@@ -181,6 +196,7 @@ export async function price(
     )
       continue;
     if (
+      c.mode !== 'TIER' &&
       c.newDays &&
       !(
         await rows(

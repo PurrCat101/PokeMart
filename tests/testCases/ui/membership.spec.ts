@@ -32,13 +32,14 @@ test('marketing saves a tier campaign with Bangkok dates and different coupon co
     await page.getByTestId('login-submit').click();
     await expect(page.getByTestId('wallet-menu-button')).toBeVisible();
     await page.goto('/settings');
-    await page.getByRole('button',{name:'Maybe later'}).click();
+    await page.getByRole('button', { name: 'Maybe later' }).click();
     await page.getByText('Manage promotions', { exact: true }).click();
     await page.getByLabel('Campaign name').fill(name);
-    await page.getByRole('combobox',{name:'Offer'}).selectOption('TIER');
+    await page.getByRole('combobox', { name: 'Offer' }).selectOption('TIER');
     await page.getByLabel('Start (Bangkok)').fill('2027-01-01T00:00');
     await page.getByLabel('End (Bangkok)').fill('2027-02-01T00:00');
     await page.getByLabel('Amount or basis points').fill('50');
+    await page.getByLabel('Issue schedule').selectOption('MONTHLY');
     await page.getByLabel('GOLD coupons').fill('5');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page.getByText(name + ' · DRAFT')).toBeVisible();
@@ -46,7 +47,12 @@ test('marketing saves a tier campaign with Bangkok dates and different coupon co
       "SELECT config FROM promotions WHERE config->>'$.name'=?",
       [name],
     );
-    expect(records[0].config).toMatchObject({ startsAt: '2027-01-01T00:00+07:00', grants: [1, 2, 5] });
+    expect(records[0].config).toMatchObject({
+      startsAt: '2027-01-01T00:00+07:00',
+      schedule: 'MONTHLY',
+      issueTime: '00:05',
+      grants: [1, 2, 5],
+    });
   } finally {
     if (granted) await pool.execute('DELETE FROM admin_roles WHERE user_id=?', [admin.userId]);
     await pool.execute("DELETE FROM promotions WHERE config->>'$.name'=?", [name]);

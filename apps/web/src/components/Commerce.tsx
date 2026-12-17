@@ -482,6 +482,10 @@ type Config = {
   tiers?: string[];
   kyc?: number[];
   grants?: number[];
+  schedule?: string;
+  issueTime?: string;
+  validityDays?: number;
+  monthEnd?: boolean;
 };
 type Promotion = { id: string; config: Config; version: number; state: string };
 const campaignPath = '/api/admin/promotions';
@@ -497,6 +501,43 @@ function Marketing() {
       <summary className="cursor-pointer font-semibold">
         Manage promotions
       </summary>
+      <details>
+        <summary className="cursor-pointer">Coupon runs</summary>
+        <Resource<{
+          items: {
+            id: string;
+            name: string;
+            status: string;
+            issued: number;
+            cutoff: string;
+            reason: string;
+          }[];
+        }> path="/api/admin/coupon-runs">
+          {({ items }, send, reload) => (
+            <>
+              <button onClick={reload} className="underline">
+                Refresh runs
+              </button>
+              {items.map((r) => (
+                <p key={r.id}>
+                  {r.name} · {bangkok(r.cutoff)} · {r.issued} issued ·{' '}
+                  {r.status} {r.reason}{' '}
+                  {r.status === 'FAILED' && (
+                    <button
+                      className="underline"
+                      onClick={() =>
+                        send('/api/admin/coupon-runs/' + r.id + '/retry', {})
+                      }
+                    >
+                      Retry
+                    </button>
+                  )}
+                </p>
+              ))}
+            </>
+          )}
+        </Resource>
+      </details>
       <Resource<{ items: Promotion[] }> path={campaignPath}>
         {({ items }, send) => (
           <>
@@ -532,6 +573,24 @@ function Marketing() {
                     {bangkok(p.config.startsAt)} – {bangkok(p.config.endsAt)}{' '}
                     Bangkok
                   </p>
+                  {p.config.mode === 'TIER' && p.state === 'DRAFT' && (
+                    <Resource<{
+                      accounts: number;
+                      coupons: number;
+                      budget: number | null;
+                    }>
+                      path={campaignPath + '/' + p.id + '/preview'}
+                      key={p.version}
+                    >
+                      {(v) => (
+                        <p>
+                          First run estimate · {v.accounts} accounts ·{' '}
+                          {v.coupons} coupons ·{' '}
+                          {v.budget === null ? 'Uncapped' : money(v.budget)}
+                        </p>
+                      )}
+                    </Resource>
+                  )}
                   {p.state === 'DRAFT' && (
                     <button
                       className="mr-4 underline"
@@ -609,6 +668,14 @@ function CampaignEditor({
           firstOnly: f.has('firstOnly'),
           tiers: selected.length ? selected : undefined,
           kyc: kyc.length ? kyc : undefined,
+          ...(mode === 'TIER'
+            ? {
+                schedule: read('schedule'),
+                issueTime: read('issueTime'),
+                validityDays: Number(read('validityDays')),
+                monthEnd: f.has('monthEnd'),
+              }
+            : {}),
           grants:
             mode === 'TIER' ? tiers.map((t) => Number(read(t))) : undefined,
         };
@@ -647,7 +714,7 @@ function CampaignEditor({
         >
           <option value="AUTO">Automatic discount</option>
           <option value="CODE">Shared code</option>
-          <option value="TIER">Personal coupons per half-year</option>
+          <option value="TIER">Personal coupons</option>
         </select>
       </label>
       {mode === 'CODE' && (
@@ -661,6 +728,51 @@ function CampaignEditor({
             defaultValue={c?.code}
           />
         </label>
+      )}
+      {mode === 'TIER' && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label>
+            Issue schedule
+            <select
+              className={field}
+              name="schedule"
+              defaultValue={c?.schedule ?? 'ONCE'}
+            >
+              <option value="ONCE">Once at start</option>
+              <option value="MONTHLY">First of each month</option>
+            </select>
+          </label>
+          <label>
+            Monthly time (Bangkok)
+            <input
+              name="issueTime"
+              className={field}
+              type="time"
+              required
+              defaultValue={c?.issueTime ?? '00:05'}
+            />
+          </label>
+          <label>
+            Valid for days
+            <input
+              name="validityDays"
+              className={field}
+              required
+              type="number"
+              min={1}
+              max={365}
+              defaultValue={c?.validityDays ?? 30}
+            />
+          </label>
+          <label>
+            <input
+              name="monthEnd"
+              type="checkbox"
+              defaultChecked={c?.monthEnd}
+            />{' '}
+            Expire at month end
+          </label>
+        </div>
       )}
       {mode === 'TIER' && (
         <div className="grid grid-cols-3 gap-2">

@@ -281,3 +281,14 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 023-coupon_runs
+      author: pokemart
+      context: schema
+      changes:
+        - sqlFile:
+            path: ../migrations/021_coupon_runs.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
