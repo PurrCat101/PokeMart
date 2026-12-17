@@ -14,7 +14,7 @@ const serviceName = 'bff';
 installLogShipper(serviceName);
 const validRequestId = /^[A-Za-z0-9_-]{1,64}$/;
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const knownCodes = new Set(['WALLET_ENTRY_NOT_FOUND', 'VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
+const knownCodes = new Set(['CLAIM_WINDOW_CLOSED','ADMIN_FORBIDDEN','VERSION_CONFLICT','VERSION_REQUIRED','REQUEST_CONFLICT','CLAIM_NOT_FOUND','INVALID_CLAIM_DECISION','RECEIPT_STATE_CONFLICT','WALLET_ENTRY_NOT_FOUND', 'VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
 const swaggerOrigins = new Set(['http://localhost:8081', 'http://127.0.0.1:8081']);
 
 function log(fields: Record<string, unknown>) { console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: serviceName, environment: process.env.NODE_ENV ?? 'development', ...fields })); }
@@ -334,7 +334,9 @@ async function callUpstream(req: Request, path: string, method = 'GET', body?: u
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeout); const started = Date.now();
     try {
-      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req),
+        ...(req.header('if-match')?{'If-Match':req.header('if-match')!}:{}),
+        ...(req.header('idempotency-key')?{'Idempotency-Key':req.header('idempotency-key')!}:{}), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       observeUpstream(response.status, (Date.now() - started) / 1000);
       log({ severity: 'info', requestId: resRequestId(req), upstreamStatus: response.status, upstreamDurationMs: Date.now() - started }); clearTimeout(timer); return response;
     } catch (error) { clearTimeout(timer); failure = error; countUpstreamFailure(); }
@@ -376,7 +378,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id, If-Match, Idempotency-Key');
     res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Location, Idempotent-Replayed');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -469,6 +471,28 @@ app.post('/api/notifications/read-all', async (req, res, next) => { try { await 
 app.post('/api/notifications/:id/read', async (req, res, next) => { try { if (!validUuid.test(req.params.id)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]); await relay(req, res, `/pokemart/v1/notifications/${req.params.id}/read`, 'POST'); } catch (error) { next(error); } });
 app.post('/api/purchases', async (req, res, next) => { try { validatePurchase(req.body); await relay(req, res, '/pokemart/v1/purchases', 'POST', req.body, mapPurchase); } catch (error) { next(error); } });
 app.post('/api/checkouts', async (req, res, next) => { try { validateCheckout(req.body); await relay(req, res, '/pokemart/v1/checkouts', 'POST', req.body, mapCheckout); } catch (error) { next(error); } });
+app.all([
+  '/api/membership',
+  '/api/loyalty/transactions',
+  '/api/admin/membership-policies',
+  '/api/purchases/:id/receipt',
+  '/api/purchases/:id/accept',
+  '/api/purchases/:id/claims',
+  '/api/me/claims',
+  '/api/me/claims/:id',
+  '/api/admin/claims',
+  '/api/admin/claims/:id',
+  '/api/me/claims/:id/responses',
+  '/api/admin/claims/:id/review',
+  '/api/admin/claims/:id/request-info',
+  '/api/admin/claims/:id/decision',
+  '/api/admin/audit-log'
+], async(req,res,next)=>{
+  if(!['GET','POST'].includes(req.method))return next();
+  if(req.method==='POST'&&!req.is('application/json'))throw new AppError(415,'UNSUPPORTED_MEDIA_TYPE','Expected JSON');
+  await relay(req,res,'/pokemart/v1'+req.originalUrl.slice(4),req.method,req.method==='GET'?undefined:req.body);
+});
+
 app.use((error: any, req: Request, res: ExpressResponse, _next: NextFunction) => {
   const appError = error instanceof AppError ? error : error?.type === 'entity.parse.failed' ? new AppError(400, 'INVALID_JSON', 'Malformed JSON request body') : new AppError(500, 'INTERNAL_ERROR', 'An unexpected error occurred');
   if (!(error instanceof AppError) && error?.type !== 'entity.parse.failed') log({ severity: 'error', requestId: resRequestId(req), message: error?.message });

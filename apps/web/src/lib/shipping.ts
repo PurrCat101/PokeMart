@@ -9,6 +9,7 @@ export const DELIVERY_LABELS: Record<string, string> = {
   IN_TRANSIT: "In transit",
   OUT_FOR_DELIVERY: "Out for delivery",
   DELIVERED: "Delivered",
+  REFUSED: "Refused at delivery",
   DELIVERY_FAILED: "Delivery failed",
 };
 
@@ -29,6 +30,7 @@ export function deliveryTone(status: string | null | undefined): DeliveryTone {
   switch (status) {
     case "DELIVERED":
       return "ok";
+    case "REFUSED":
     case "DELIVERY_FAILED":
       return "danger";
     case "LABEL_CREATED":

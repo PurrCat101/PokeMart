@@ -218,6 +218,167 @@ paths:
       responses:
         '200': { description: Wallet transaction including delta and balanceAfter }
         '404': { description: Transaction not found }
+  /pokemart/v1/membership:
+    get:
+      summary: get membership
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/loyalty/transactions:
+    get:
+      summary: get loyalty/transactions
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/membership-policies:
+    get:
+      summary: get admin/membership-policies
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+    post:
+      summary: post admin/membership-policies
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "201": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/purchases/{id}/receipt:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: get purchases/:id/receipt
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/purchases/{id}/accept:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post purchases/:id/accept
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/purchases/{id}/claims:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post purchases/:id/claims
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "201": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/me/claims:
+    get:
+      summary: get me/claims
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/me/claims/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: get me/claims/:id
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/claims:
+    get:
+      summary: get admin/claims
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/claims/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: get admin/claims/:id
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/me/claims/{id}/responses:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post me/claims/:id/responses
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/claims/{id}/review:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/claims/:id/review
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/claims/{id}/request-info:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/claims/:id/request-info
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/claims/{id}/decision:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: post admin/claims/:id/decision
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object } }
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
+  /pokemart/v1/admin/audit-log:
+    get:
+      summary: get admin/audit-log
+      responses:
+        "200": { description: Success }
+        default: { description: Request rejected }
   /pokemart/v1/wallet:
     security:
       - bearerAuth: []

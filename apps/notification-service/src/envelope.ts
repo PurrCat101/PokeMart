@@ -37,7 +37,7 @@ export function parseEnvelope(raw: Buffer): Envelope {
 // What the notification is about: a checkout or purchase, a purchase for shipments, a top-up for wallet events.
 function referenceOf(type: EventType, data: Record<string, unknown>): string {
   const field = type === 'order.placed' ? (typeof data.checkoutId === 'string' ? 'checkoutId' : 'purchaseId')
-    : type.startsWith('shipment.') ? 'purchaseId' : 'topUpId';
+    : type.startsWith('claim.') ? 'claimId' : type.startsWith('topup.') ? 'topUpId' : 'purchaseId';
   const value = data[field];
   if (typeof value !== 'string' || !UUID.test(value)) throw new PoisonMessage(`data.${field} must be a UUID`);
   return value;
@@ -54,6 +54,10 @@ export function groupKeyOf(envelope: Envelope): string | null {
 export function present(envelope: Envelope): { title: string; body: string } {
   const d = envelope.data;
   switch (envelope.type) {
+    case 'receipt.awaiting_confirmation': return {title:'Confirm delivery',body:'Check your parcel in Orders within 7 days.'};
+    case 'claim.opened': return {title:'Claim received',body:'Your claim is awaiting review.'};
+    case 'claim.needs_info': return {title:'Information requested',body:'Open your claim to respond.'};
+    case 'claim.resolved': return {title:'Claim resolved',body:String(d.decision)+' · Wallet refund '+String(d.refundAmount)};
     case 'order.placed':
       return { title: 'Order placed', body: `${String(d.lineCount ?? 1)} item(s) for ${String(d.totalPrice ?? '-')} ₽` };
     case 'shipment.label_created':

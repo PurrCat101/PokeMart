@@ -160,7 +160,7 @@ export function onSignedOutElsewhere(onSignedOut: () => void): () => void {
   return () => authChannel.removeEventListener("message", listener);
 }
 
-async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const requestId = crypto.randomUUID();
 
   const headers: Record<string, string> = {

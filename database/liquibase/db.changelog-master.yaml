@@ -16,6 +16,10 @@
 #
 # A database created by the old docker-entrypoint-initdb.d flow already has all of this.
 # Mark it as applied once with `make db-adopt` instead of running `update`.
+#
+# Numbering: changeset ids count the baseline and seed changesets too, so from 009 on the id
+# is the migration file number + 2 (changeset 019 -> migrations/017_*.sql). Every changeset
+# names its migration number in `comment`. Ids use hyphens: `NNN-short-name`.
 databaseChangeLog:
   - changeSet:
       id: 001-baseline-schema
@@ -237,9 +241,32 @@ databaseChangeLog:
       id: 019-wallet_ledger
       author: pokemart
       context: schema
+      comment: Wallet ledger - one atomic entry per balance change (migration 017)
       changes:
         - sqlFile:
             path: ../migrations/017_wallet_ledger.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
+
+  - changeSet:
+      id: 020-order_resolution
+      author: pokemart
+      context: schema
+      changes:
+        - sqlFile:
+            path: ../migrations/018_order_resolution.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
+
+  - changeSet:
+      id: 021-membership
+      author: pokemart
+      context: schema
+      changes:
+        - sqlFile:
+            path: ../migrations/019_membership.sql
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;

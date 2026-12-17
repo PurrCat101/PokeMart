@@ -6,6 +6,10 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 // service publishes it later. Callers must not publish to the broker from here.
 
 export type OutboxEventType =
+  | 'receipt.awaiting_confirmation'
+  | 'claim.opened'
+  | 'claim.needs_info'
+  | 'claim.resolved'
   | 'order.placed'
   | 'shipment.label_created'
   | 'shipment.delivered'

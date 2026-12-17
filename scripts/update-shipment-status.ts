@@ -13,6 +13,7 @@ const DELIVERY_STATUSES = [
   'OUT_FOR_DELIVERY',
   'DELIVERED',
   'DELIVERY_FAILED',
+  'REFUSED',
 ] as const;
 
 type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
@@ -21,9 +22,10 @@ type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 const NEXT_STATUSES: Record<DeliveryStatus, DeliveryStatus[]> = {
   LABEL_CREATED: ['IN_TRANSIT'],
   IN_TRANSIT: ['OUT_FOR_DELIVERY', 'DELIVERY_FAILED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED', 'REFUSED'],
   DELIVERED: [],
   DELIVERY_FAILED: [],
+  REFUSED: [],
 };
 
 // Shortest forward path from `from` to `to` (excluding `from`), or null if unreachable.
@@ -58,7 +60,7 @@ async function postMockStatus(purchaseId: string, status: DeliveryStatus): Promi
 
 function usage(): never {
   console.error('Usage: npm run update-shipment-status -- <purchaseId> <status>');
-  console.error('Status: 1=LABEL_CREATED, 2=IN_TRANSIT, 3=OUT_FOR_DELIVERY, 4=DELIVERED, 5=DELIVERY_FAILED');
+  console.error('Status: 1=LABEL_CREATED, 2=IN_TRANSIT, 3=OUT_FOR_DELIVERY, 4=DELIVERED, 5=DELIVERY_FAILED, 6=REFUSED');
   process.exit(1);
 }
 

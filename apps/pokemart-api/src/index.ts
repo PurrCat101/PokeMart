@@ -1,3 +1,4 @@
+import { commerceRoutes } from './commerce-routes.js';
 import { callPayment, finalizeTopUp } from './payments.js';
 import crypto from 'node:crypto';
 import express, { NextFunction, Request, Response } from 'express';
@@ -913,6 +914,8 @@ app.post('/pokemart/v1/wallet/top-ups', authenticate, async (req, res, next) => 
     await finalizeTopUp(pool, body.topUpId, 'UNKNOWN', provider.data?.id, 'provider_unavailable'); throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'Payment provider is temporarily unavailable');
   } catch (error) { next(error); }
 });
+
+app.use('/pokemart/v1', commerceRoutes(pool, authenticate));
 
 app.use((error: any, req: Request, res: Response, _next: NextFunction) => {
   const appError = error instanceof AppError ? error : error?.type === 'entity.parse.failed' ? new AppError(400, 'INVALID_JSON', 'Malformed JSON request body') : new AppError(500, 'INTERNAL_ERROR', 'An unexpected error occurred');

@@ -20,7 +20,7 @@ export type DeliveryStatus =
   | 'IN_TRANSIT'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
-  | 'DELIVERY_FAILED';
+  | 'DELIVERY_FAILED' | 'REFUSED';
 
 export interface ProviderShipment {
   providerShipmentId: string;
@@ -46,9 +46,10 @@ const shipmentsByPurchaseId = new Map<string, ProviderShipment>();
 const validTransitions: Record<DeliveryStatus, DeliveryStatus[]> = {
   LABEL_CREATED: ['IN_TRANSIT'],
   IN_TRANSIT: ['OUT_FOR_DELIVERY', 'DELIVERY_FAILED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED', 'REFUSED'],
   DELIVERED: [],
   DELIVERY_FAILED: [],
+  REFUSED: [],
 };
 
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -234,6 +235,7 @@ app.patch('/v1/admin/shipments/:providerShipmentId/status', (req: Request, res: 
     'OUT_FOR_DELIVERY',
     'DELIVERED',
     'DELIVERY_FAILED',
+    'REFUSED',
   ];
   if (!allowedStatuses.includes(newStatus)) {
     res.status(400).json({ error: `Invalid status: ${newStatus}` });
@@ -271,6 +273,7 @@ app.post('/v1/admin/shipments/by-purchase-id/:purchaseId/status', (req: Request,
     'OUT_FOR_DELIVERY',
     'DELIVERED',
     'DELIVERY_FAILED',
+    'REFUSED',
   ];
   if (!allowedStatuses.includes(newStatus)) {
     res.status(400).json({ error: `Invalid status: ${newStatus}` });
