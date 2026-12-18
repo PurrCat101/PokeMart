@@ -23,6 +23,7 @@
 13. [ชุดเตรียมข้อมูล (`real-state-setup`)](#13-ชุดเตรียมข้อมูล-real-state-setup)
 14. [โหมดและตัวเลือกพิเศษ](#14-โหมดและตัวเลือกพิเศษ)
 15. [ข้อจำกัดที่ทราบ](#15-ข้อจำกัดที่ทราบ)
+16. [Back Office, โปรโมชั่นและคูปอง](#16-back-office-โปรโมชั่นและคูปอง)
 
 ---
 
@@ -39,6 +40,7 @@
 | `npm run test:ui` | `ui` | stack, เว็บ | ตรวจหน้าเว็บ |
 | `npm run test:kyc` | `kyc`, `kyc-ui` | stack, เว็บ | ตรวจระดับ KYC และฟอร์มยืนยันตัวตน |
 | `npm run test:items` | `items`, `items-ui` | stack, เว็บ | ตรวจประวัติและการจัดส่งของ item |
+| `npm run test:payment` | `payment` | stack | ตรวจ top-up, wallet ledger, promotion/coupon, catalog options ของ Back Office, ใบเสร็จและเคลม (ดูหัวข้อ 16) |
 | `npm run test:shipping` | `shipping` | stack, shipping-mock | ตรวจการจัดส่งและการ retry ของ worker |
 | `npm run test:notifications` | `notifications`, `notifications-ui` | stack, RabbitMQ, เว็บ | ตรวจระบบแจ้งเตือนในโหมด hardened |
 | `npm run test:observability` | `observability` | stack, Grafana (`make observe`) | ตรวจ metrics และ log |
@@ -684,6 +686,22 @@ npm run test:report
 4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
 5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจ flaky
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
+---
+
+## 16. Back Office, โปรโมชั่นและคูปอง
+
+สเปกที่เกี่ยวข้อง: [18 Back Office](../specs/18-back-office.md), [17 Promotion และ Coupon](../specs/17-promotion-coupon.md) บัญชีที่ใช้อยู่ใน [test-users.md](test-users.md)
+
+| ไฟล์ | project | ตรวจอะไร |
+|---|---|---|
+| `ui/back-office.spec.ts` | `ui` | BO-001 ลูกค้าไม่เห็นลิงก์ Back office และ `/admin` ขึ้น no access, BO-002 MARKETING เห็น promotions และ coupon runs แต่ไม่เห็น claims, BO-003 ADMIN เห็น claims ด้วย, BO-004 Include/Exclude เป็น multi-select ค้นหาได้และจับคู่แบบ OR, BO-005 ต้องมี Include อย่างน้อยหนึ่งรายการ, BO-006 date picker มีผลเมื่อกด Apply และฟอร์มแยกแท็บ New campaign / Campaigns |
+| `payment/catalog-options.spec.ts` | `payment` | `GET /api/admin/catalog-options`: ลูกค้าได้ 403, staff ค้นด้วยชื่อ เลข Pokédex ชนิด และหมวด item ได้ |
+| `payment/coupon-abuse.spec.ts` | `payment` | พยายามใช้คูปองผิดวิธี: ใช้ก่อน/หลังเวลา, quote หมดอายุหรือใช้ซ้ำ, quote ของตะกร้าอื่น, client กำหนดราคาเอง, รหัสแปลก, ส่วนลดเกินยอด, ปัดเศษและเพดาน, minimum, ข้อยกเว้น, ไม่ซ้อนส่วนลด, limit ต่อบัญชี, แข่งกันใช้สิทธิ์สุดท้าย, checkout ล้มเหลวไม่ตัดสิทธิ์, ลูกค้าสร้าง/เผยแพร่ campaign ไม่ได้, ค่าที่ทำให้ขาดทุนถูกปฏิเสธ, ต้องส่ง version ที่ถูกต้อง และคูปองส่วนตัวใช้ได้ครั้งเดียว |
+
+รันเฉพาะ UI ของ Back Office: `npx playwright test --project=ui back-office` ต้องมีเว็บ (`WEB_BASE_URL` หรือ dev server) ส่วนฝั่ง API รันด้วย `npm run test:payment` เทสสร้าง campaign ของตัวเองผ่านชุดช่วยใน `tests/support/fixtures/couponLab.ts`
+
+ยังไม่มีเทสสำหรับ `/admin/coupon-plans`, `/admin/membership` และ `/admin/claims` ในระดับ UI เพราะสองหน้าแรกยังไม่ได้ทำ
+
 ## Payment Network and Allure
 
 เปิดรายงานล่าสุดด้วย `make allure report` แล้วกด Ctrl+C เพื่อปิดเซิร์ฟเวอร์ ถ้ามีรายงานอยู่แล้วเปิดได้โดยไม่ต้องรันเทสใหม่ หากเริ่มครั้งแรกให้ติดตั้ง dependencies และ Java 21 แล้วเปิด Lab ก่อน จากนั้นรัน

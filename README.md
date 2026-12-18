@@ -114,8 +114,22 @@ npm run dev
 | Email | Password | ใช้สำหรับ |
 |---|---|---|
 | `lab-user-001@example.test` | `PokeMartLab!2026` | ทดลองเว็บและ API (KYC level 1) |
+| `lab-marketing-001@example.test` | `PokeMartLab!2026` | Back Office บทบาท MARKETING |
+| `lab-admin-001@example.test` | `PokeMartLab!2026` | Back Office บทบาท ADMIN |
 
 มีบัญชี `lab-kyc-<key>@example.test` ให้ 1 บัญชีต่อ 1 test case KYC (password เดียวกัน) ดูรายการและ level/status ที่ [tests/support/data/kycUsers.ts](tests/support/data/kycUsers.ts) เป็นข้อมูลสาธิตสำหรับ local เท่านั้น รายการบัญชีทั้งหมดอยู่ที่ [docs/test-users.md](docs/test-users.md) (รวมบัญชี Back Office `lab-marketing-001` และ `lab-admin-001` สำหรับตั้งค่าคูปองที่ `/admin/promotions`)
+
+### Back Office (`/admin`)
+
+หน้าสำหรับทีมงาน อยู่ในเว็บแอปเดียวกัน แยกจาก Settings เข้าได้จากเมนูบัญชี (**Back office**, เห็นเฉพาะ staff) หรือเปิด `http://localhost:4003/admin/promotions` ตรง ๆ หลัง login ด้วยบัญชี `lab-marketing-001` หรือ `lab-admin-001`
+
+| หน้า | งาน | MARKETING | ADMIN |
+|---|---|---|---|
+| `/admin/promotions` | สร้างและแก้ draft ของ campaign (AUTO, CODE, TIER) เลือก Include/Exclude จาก catalog แบบค้นหาได้ ตั้งเวลาเริ่ม/สิ้นสุด เผยแพร่ พัก และเปิดต่อ | ใช่ | ใช่ |
+| `/admin/coupon-runs` | ดูรอบแจกคูปองและสั่ง Retry | ใช่ | ใช่ |
+| `/admin/claims` | ตรวจเคลมและตัดสิน ([specs/20](specs/20-receipt-claims-refunds.md)) | ไม่เห็น | ใช่ |
+
+ลูกค้าทั่วไปเปิด `/admin` แล้วได้หน้า "No access" เมนูที่เห็นขึ้นกับ role แต่การตรวจสิทธิ์จริงอยู่ที่ BFF ทุกคำขอ `/api/admin/*` รายละเอียดและสถานะการพัฒนาอยู่ที่ [specs/18-back-office.md](specs/18-back-office.md) ส่วนที่ยังไม่ได้ทำ ได้แก่ `/admin/coupon-plans` และ `/admin/membership`
 
 ลอง login (PowerShell):
 
@@ -141,6 +155,8 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:kyc` | KYC levels, สถานะตรวจสอบ และฟอร์มยืนยันตัวตน (API + UI) | stack |
 | `npm run test:items` | ประวัติคำสั่งซื้อ item, shipment ของ item และหน้า Orders (API + UI) | stack |
 | `npm run test:ui` | Web UI: login, purchase flow, ซื้อตะกร้าหลายรายการแบบ atomic, shipping resilience | stack |
+| `npm run test:payment` | Payment, wallet ledger, promotion/coupon (รวมเคสโจมตีคูปองใน `coupon-abuse.spec.ts`), catalog options ของ Back Office, ใบเสร็จและเคลม | stack |
+| `npm run test:ui` (ไฟล์ `ui/back-office.spec.ts`) | Back Office UI เคส BO-001 ถึง BO-006: สิทธิ์ตาม role, multi-select Include/Exclude, date picker | stack, เว็บ |
 | `npm run test:notifications` | ทดสอบระบบแจ้งเตือน (notification lab) ตั้งแต่ข้อความถูกบันทึกในฐานข้อมูล ส่งผ่าน RabbitMQ ไปถึง inbox และ provider พร้อมกรณีผิดพลาดหกกรณี ได้แก่ การส่งซ้ำจาก timeout, consumer หยุดกลางคัน, broker ล่ม, ข้อความเสียที่ประมวลผลไม่ได้, การหมดอายุตาม TTL และการรวมข้อความสถานะเดียวกันให้เหลือรายการล่าสุด รวมถึงกระดิ่งแจ้งเตือนบนหน้าเว็บ | stack; เว็บใช้ `WEB_BASE_URL` หรือ dev server |
 
 คำอธิบายศัพท์ในตารางด้านบน: outbox คือตารางในฐานข้อมูลที่เก็บข้อความที่ต้องส่ง inbox คือรายการแจ้งเตือนที่ผู้ใช้เห็นบนเว็บ provider คือบริการภายนอกที่รับข้อความไปส่งต่อ ส่วน ambiguous timeout หมายถึงกรณีที่ข้อความถึงปลายทางแล้วแต่ผู้ส่งไม่ได้รับคำตอบ จึงส่งซ้ำ poison message คือข้อความที่ประมวลผลไม่ได้ซ้ำแล้วซ้ำอีก TTL คืออายุสูงสุดของข้อความ และ coalescing คือการรวมข้อความที่เกี่ยวกับสิ่งเดียวกันให้เหลือเฉพาะสถานะล่าสุด
@@ -252,6 +268,8 @@ npm run update-shipment-status -- <purchaseId> <status>
 - Shipping: [specs/10-shipping-integration.md](specs/10-shipping-integration.md)
 - Payment top-up: [specs/11-payment-integration.md](specs/11-payment-integration.md)
 - KYC: [specs/12-kyc.md](specs/12-kyc.md)
+- Commerce (wallet ledger, membership, promotion/coupon, back office, เคลม): [specs/19-commerce-plan.md](specs/19-commerce-plan.md) เป็นจุดเริ่ม แล้วต่อด้วย [15](specs/15-wallet-ledger.md), [16](specs/16-membership-loyalty.md), [17](specs/17-promotion-coupon.md), [18](specs/18-back-office.md), [20](specs/20-receipt-claims-refunds.md)
+- บัญชีทดลองทั้งหมด: [docs/test-users.md](docs/test-users.md)
 - Database: [database/README.md](database/README.md)
 
 ที่มาข้อมูล: [PokeAPI](https://pokeapi.co/) ตรวจสอบ license/attribution ก่อนนำ snapshot ไปเผยแพร่ต่อ

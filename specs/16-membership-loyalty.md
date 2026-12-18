@@ -1,6 +1,6 @@
 # 16 — Membership และ Loyalty Points
 
-สถานะ **ร่างก่อนพัฒนา** · [แผนรวม](19-commerce-plan.md) · [ยอดขาย](15-wallet-ledger.md) · [ตั้งค่าผ่าน Back Office](18-back-office.md)
+สถานะ **ทำแล้วเป็นส่วนใหญ่** (ตรวจเทียบโค้ดเมื่อ 18 ธ.ค. 2026): migration 019 (`membership_policies`, `membership_periods`, `loyalty_accounts`, `membership_qualifications`), `GET /api/membership`, `GET /api/loyalty/transactions`, การปิดออเดอร์จาก receipt/claim และเทส `payment/receipts.spec.ts`, `ui/membership.spec.ts` ต่างจากสเปก: ไม่มีหน้า `/points` แยก ประวัติแต้มและระดับอยู่ใน My Account (`/account`) ยังไม่ได้ตรวจกรณีทดสอบข้ามรอบ 1 ม.ค. และ 1 ก.ค. ครบทุกข้อ · [แผนรวม](19-commerce-plan.md) · [ยอดขาย](15-wallet-ledger.md) · [ตั้งค่าผ่าน Back Office](18-back-office.md)
 
 ## รอบประเมินที่ยืนยันแล้ว
 

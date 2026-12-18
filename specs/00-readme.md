@@ -154,12 +154,12 @@ npm run test:e2e
 | [`12-kyc.md`](12-kyc.md) | KYC levels และ purchase gating |
 | [`13-notifications.md`](13-notifications.md) | Notification service ผ่าน RabbitMQ, outbox และ lab เรื่อง notification storm (implemented: ชุดเทส NOI-001 ถึง NOI-010 ผ่านใน `hardened`, โหมด `naive` แดงตามที่ออกแบบ) |
 | [`14-auth-sessions.md`](14-auth-sessions.md) | Refresh rotation, logout และ session revocation (implemented: migration 015/016, เทส AUTH-RF) |
-| [19 — แผนรวมและจุดตัดสินใจ](19-commerce-plan.md) | ร่างก่อนพัฒนา เริ่มอ่านที่นี่สำหรับลำดับงาน ผลกระทบและเกณฑ์ตรวจรับ |
-| [15 — Wallet Ledger](15-wallet-ledger.md) | ร่างบัญชีเงินและยอดขายสุทธิ |
-| [16 — Membership และ Loyalty](16-membership-loyalty.md) | ร่างการจัดระดับ 1 มกราคมและ 1 กรกฎาคมและรีเซ็ตแต้มรายปี |
-| [17 — Promotion และ Coupon](17-promotion-coupon.md) | ร่างราคา ส่วนลด การจองสิทธิ์เฉพาะตอนซื้อ และการยืนยันยอด |
-| [18 — Back Office](18-back-office.md) | ร่างการตั้งค่าโปร เกณฑ์สมาชิก และแจกคูปองตามระดับ |
-| [20 — ยืนยันรับ เคลม และคืนเงิน](20-receipt-claims-refunds.md) | ร่างการปฏิเสธรับ การพิจารณาหลังบ้าน คืนเงินเข้า Wallet และปิดยอดสมาชิก |
+| [19 — แผนรวมและจุดตัดสินใจ](19-commerce-plan.md) | แผนเดิมก่อนพัฒนา ระยะส่วนใหญ่ลงโค้ดแล้ว ดูสถานะที่หัวสเปก 15–20 |
+| [15 — Wallet Ledger](15-wallet-ledger.md) | ทำแล้ว: บัญชีเงินและยอดขายสุทธิ |
+| [16 — Membership และ Loyalty](16-membership-loyalty.md) | ทำแล้วเป็นส่วนใหญ่: การจัดระดับ 1 มกราคมและ 1 กรกฎาคมและรีเซ็ตแต้มรายปี |
+| [17 — Promotion และ Coupon](17-promotion-coupon.md) | ทำแล้วเป็นส่วนใหญ่: ราคา ส่วนลด การจองสิทธิ์เฉพาะตอนซื้อ และการยืนยันยอด |
+| [18 — Back Office](18-back-office.md) | ทำบางส่วน: หน้า `/admin/promotions`, `/admin/coupon-runs`, `/admin/claims` และ API ผู้ดูแลใช้งานได้ ส่วนแผนแจกคูปองและหน้าเกณฑ์สมาชิกยังเป็นร่าง |
+| [20 — ยืนยันรับ เคลม และคืนเงิน](20-receipt-claims-refunds.md) | ทำแล้วเป็นส่วนใหญ่: การปฏิเสธรับ การพิจารณาหลังบ้าน คืนเงินเข้า Wallet และปิดยอดสมาชิก |
 | [`shipping-mock-openapi.yaml`](shipping-mock-openapi.yaml) | Express Shipping Mock API รวม endpoint จำลอง fault และปรับสถานะการจัดส่ง |
 | [`PROGRESS.md`](PROGRESS.md) | สถานะงานและ validation ที่ทำแล้ว |
 

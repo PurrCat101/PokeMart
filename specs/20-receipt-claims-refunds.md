@@ -1,6 +1,6 @@
 # 20 — ยืนยันรับสินค้า ปฏิเสธรับ เคลม และคืนเงิน
 
-**ร่างก่อนพัฒนา** · ใช้ร่วมกับ [Shipping](10-shipping-integration.md), [Ledger](15-wallet-ledger.md), [สมาชิก](16-membership-loyalty.md), [ราคา](17-promotion-coupon.md) และ [Back Office](18-back-office.md)
+**ทำแล้วเป็นส่วนใหญ่** (ตรวจเทียบโค้ดเมื่อ 18 ธ.ค. 2026): migration 018 (`purchase_receipts`, `claims`, `claim_events`, `wallet_refunds`, `admin_roles`, `admin_audit_log`), สถานะ REFUSED ใน shipping-mock และ worker, API receipt/accept/claims ของลูกค้าและ `/api/admin/claims` (review, request-info, decision) และเทส `payment/receipts.spec.ts` ต่างจากสเปก: ไม่มีหน้า `/claims` แยก ข้อ 1 ด้านล่างอธิบายระบบก่อนพัฒนา ไม่ใช่สถานะปัจจุบัน ยังไม่ได้ตรวจเกณฑ์ข้อ 8 ครบทุกข้อ · ใช้ร่วมกับ [Shipping](10-shipping-integration.md), [Ledger](15-wallet-ledger.md), [สมาชิก](16-membership-loyalty.md), [ราคา](17-promotion-coupon.md) และ [Back Office](18-back-office.md)
 
 ## 1. สิ่งที่ระบบทำได้ตอนนี้
 

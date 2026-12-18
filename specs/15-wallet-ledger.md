@@ -1,6 +1,6 @@
 # 15 — Wallet Ledger และยอดชำระจริง
 
-สถานะ **ข้อเสนอเพื่อทบทวนก่อนพัฒนา** · 17 ธ.ค. 2026 · [แผนรวม](19-commerce-plan.md) · [สมาชิก](16-membership-loyalty.md) · [โปรโมชั่น](17-promotion-coupon.md)
+สถานะ **ทำแล้ว** (ตรวจเทียบโค้ดเมื่อ 18 ธ.ค. 2026): migration 017 สร้าง `wallet_entries` และ `sales` มี `GET /api/wallet/transactions` และ `/{entryId}` ผ่าน BFF และเทส `payment/ledger.spec.ts` ส่วนรายละเอียดการเปลี่ยนผ่านข้อมูลเดิมและหน้า Wallet ยังไม่ได้ตรวจทีละข้อ · 17 ธ.ค. 2026 · [แผนรวม](19-commerce-plan.md) · [สมาชิก](16-membership-loyalty.md) · [โปรโมชั่น](17-promotion-coupon.md)
 
 ## ผลที่ลูกค้าต้องเห็น
 

@@ -1,6 +1,6 @@
 # 17 — Promotion, Coupon และการยืนยันราคาตะกร้า
 
-สถานะ **ร่างก่อนพัฒนา** · [ยอดชำระ](15-wallet-ledger.md) · [ระดับสมาชิก](16-membership-loyalty.md) · [Back Office](18-back-office.md) · [แผนรวม](19-commerce-plan.md)
+สถานะ **ทำแล้วเป็นส่วนใหญ่** (ตรวจเทียบโค้ดเมื่อ 18 ธ.ค. 2026): migration 020 (`promotions`, `checkout_quotes`, `promotion_uses`, `coupon_grants`), `GET /api/promotions`, `POST /api/checkout-quotes`, `couponCode` ใน checkout/purchase และเทส `payment/coupon-abuse.spec.ts`, `payment/promotions.spec.ts` ชื่อตารางจริงต่างจากที่เสนอ เช่น ใช้ `promotion_uses` แทน `promotion_redemptions` · [ยอดชำระ](15-wallet-ledger.md) · [ระดับสมาชิก](16-membership-loyalty.md) · [Back Office](18-back-office.md) · [แผนรวม](19-commerce-plan.md)
 
 ## ขอบเขตและกติกาที่เสนอ
 

@@ -1,6 +1,6 @@
 # 18 — Back Office สำหรับการตลาดและการแจกคูปองสมาชิก
 
-สถานะ **ร่างก่อนพัฒนา** · [กติกาสมาชิก](16-membership-loyalty.md) · [การคิดส่วนลด](17-promotion-coupon.md) · [แผนรวม](19-commerce-plan.md)
+สถานะ **ทำบางส่วน** (18 ธ.ค. 2026) ทำแล้ว: `/admin/promotions`, `/admin/coupon-runs`, `/admin/claims`, API `/api/admin` ของ promotions (สร้าง แก้ preview publish pause resume), catalog-options, coupon-runs (list, retry), membership-policies, claims และ audit-log, บัญชี MARKETING/ADMIN, เทส BO-001 ถึง BO-006 ยังไม่ได้ทำ: `/admin/coupon-plans`, `/admin/membership`, `/archive` ของโปรโมชั่น และหน้ารายละเอียดพร้อม audit ส่วนที่เหลือของสเปกนี้ยังเป็นร่าง · [กติกาสมาชิก](16-membership-loyalty.md) · [การคิดส่วนลด](17-promotion-coupon.md) · [แผนรวม](19-commerce-plan.md)
 
 ## เป้าหมายและขอบเขต
 
