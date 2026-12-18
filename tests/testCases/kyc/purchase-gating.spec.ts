@@ -113,7 +113,7 @@ test('KYC-BUY-006 level 2 buys a Master item', async ({ kycAccount }) => {
 
   expect(response.status()).toBe(201);
   expect(await holdsItem(database, 'full-master', kycCatalog.masterItemId)).toBe(1);
-  expect(await walletBalance(database, 'full-master')).toBe(kycCatalog.walletBalance - kycCatalog.itemPrice);
+  expect(await walletBalance(database, 'full-master')).toBe(kycCatalog.walletBalance - kycCatalog.masterItemPrice);
 });
 
 test.describe('under review buys nothing', () => {

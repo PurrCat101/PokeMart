@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 /**
  * Concurrency safety: simultaneous purchases must never double-spend the wallet, oversell stock,
  * process one purchase ID twice, or slip past the KYC gate. Every case owns one lab-kyc-race-* account
- * and buys the ordinary item (level 1, price kycCatalog.itemPrice) that the fixture resets before each test.
+ * and buys the ordinary item (level 1, seed price kycCatalog.itemPrice). The fixture resets stock.
  */
 
 const buyItem = (api: APIRequestContext, purchaseId = newPurchaseId()): Promise<APIResponse> =>

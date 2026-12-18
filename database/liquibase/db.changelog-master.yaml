@@ -292,3 +292,14 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             endDelimiter: ;
+
+  - changeSet:
+      id: 024-item-prices
+      author: pokemart
+      context: seed
+      changes:
+        - sqlFile:
+            path: ../seed/022_item_prices.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
