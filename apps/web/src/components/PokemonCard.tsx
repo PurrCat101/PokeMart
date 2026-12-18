@@ -30,7 +30,7 @@ export function PokemonCard({ item, onAddToCart,  inCartQuantity = 0, disabled =
     setTimeout(() => setJustAdded(false), 1200);
   };
 
-  const stockTone = isOutOfStock ? "text-danger" : listing.availableStock < 5 ? "text-warn" : "text-ok";
+  const stockTone = isOutOfStock ? "text-danger" : "text-ok";
   const primaryType = pokemon.types[0] ?? "normal";
 
   return (

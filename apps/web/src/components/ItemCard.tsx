@@ -23,7 +23,7 @@ export function ItemCard({ item, onAddToCart,  inCartQuantity = 0, eager = false
     !(kyc?.status === "ACTIVE" && kyc.level === 2);
   const availableRemaining = Math.max(0, item.stock - inCartQuantity);
   const bagIsFull = availableRemaining <= 0 || inCartQuantity >= 99;
-  const stockTone = outOfStock ? "text-danger" : item.stock < 5 ? "text-warn" : "text-ok";
+  const stockTone = outOfStock ? "text-danger" : "text-ok";
   const displayName = item.name.replaceAll("-", " ");
 
   const handleAdd = () => {
