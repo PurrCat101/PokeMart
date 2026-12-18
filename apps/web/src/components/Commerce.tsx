@@ -14,10 +14,13 @@ export function Resource<T>({
   path,
   children,
   refresh,
+  revalidate = false,
 }: {
   path: string;
   children: (data: T, send: Send, reload: () => void) => ReactNode;
   refresh?: () => void;
+  /** Fetch again when the user returns to this tab, so status changes made elsewhere show up without a manual refresh. */
+  revalidate?: boolean;
 }) {
   const [data, set] = useState<T>();
   const [rev, bump] = useState(0);
@@ -41,6 +44,18 @@ export function Resource<T>({
       active = false;
     };
   }, [path, rev]);
+  useEffect(() => {
+    if (!revalidate) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') bump((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [revalidate]);
   const send: Send = async (action, body, v) => {
     const hash = JSON.stringify([action, body, v]);
     const key = pending.hash === hash ? pending.key : crypto.randomUUID();
@@ -100,7 +115,7 @@ function ClaimDetails({ id, admin = false }: { id: string; admin?: boolean }) {
   const path = (admin ? '/api/admin' : '/api/me') + '/claims/' + id;
   const [decision, choose] = useState('DENIED');
   return (
-    <Resource<Claim> path={path}>
+    <Resource<Claim> path={path} revalidate>
       {(c, send, reload) => (
         <>
           <p className="break-words">
@@ -355,12 +370,15 @@ export function Queue({ admin = false, open: expanded = false, bare = false }: {
       )}
       <Resource<{ items: Claim[] }>
         path={admin ? '/api/admin/claims' : '/api/me/claims'}
+        revalidate
       >
         {({ items }, _, reload) => (
           <>
-            <button className="underline" onClick={reload}>
-              Refresh list
-            </button>
+            {admin && (
+              <button className="underline" onClick={reload}>
+                Refresh list
+              </button>
+            )}
             {!items.length && <p>No claims.</p>}
             {items.map((c) => (
               <div key={c.claimId} className="border-t border-line py-2">

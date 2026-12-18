@@ -15,7 +15,7 @@ Use MARKETING for campaign management only. Revoke access by deleting the specif
 ## Review a delivery
 
 1. In order details, accept a delivered purchase or report the affected quantity and reason.
-2. Open the account menu → My Account → My claims for replies. Staff use Review claims → Start review. Refresh the list after a customer responds.
+2. Open the account menu → My Account → My claims for replies. The list updates itself when you return to the tab. Staff use Review claims → Start review and press Refresh list after a customer responds.
 3. Record returned, missing and restocked units separately. Restock only returned units. For a refused or failed shipment, account for all units. A full refund covers the net value of the claimed quantity.
 4. Verify the wallet entry and membership progress. An order counts once all its lines close and its qualifying amount is positive. The tier changes on 1 January and 1 July in Bangkok time. Annual point balances start over on 1 January.
 

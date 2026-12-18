@@ -16,7 +16,9 @@ test('member sees half-year progress and own claims without reviewer controls', 
   await expect(page.getByTestId('membership-tier')).toBeVisible();
   await expect(page.getByText(/eligible spend this half-year/i)).toBeVisible();
   await expect(page.getByText('Review claims')).toHaveCount(0);
-  await expect(page.getByTestId('account-claims').getByText('Refresh list')).toBeVisible();
+  await expect(page.getByTestId('account-claims').getByText('No claims.')).toBeVisible();
+  // The list refreshes itself when the user returns to the tab, so a customer has no manual refresh button.
+  await expect(page.getByText('Refresh list')).toHaveCount(0);
   // Membership is a dashboard, not a setting.
   await page.goto('/settings');
   await expect(page.getByTestId('settings-security')).toBeVisible();
