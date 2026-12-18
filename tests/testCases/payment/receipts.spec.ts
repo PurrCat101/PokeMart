@@ -74,7 +74,27 @@ for (const scenario of ['accept', 'expire', 'FULL_REFUND', 'PARTIAL_REFUND', 'DE
         granted = true;
         const auth = { Authorization: 'Bearer ' + login.accessToken };
         expect((await api.post(url + '/review', { headers: { ...auth, ...headers() }, data: {} })).status()).toBe(200);
-        refundAmount = refused ? price : scenario === 'PARTIAL_REFUND' ? 1 : 0;
+        // The admin decides the amount: the customer is credited exactly that, no more and no less.
+        refundAmount = refused ? price : scenario === 'PARTIAL_REFUND' ? Math.max(1, Math.floor(price / 2)) : 0;
+        const walletBalance = async () => Number((await (await api.get('/api/wallet')).json()).wallet.balance);
+        const balanceBefore = await walletBalance();
+        // An amount the rules do not allow is refused and moves no money.
+        const wrongAmount = scenario === 'FULL_REFUND' ? price + 1 : scenario === 'PARTIAL_REFUND' ? price : 1;
+        const rejected = await api.post(url + '/decision', {
+          headers: { ...auth, ...headers(2) },
+          data: {
+            decision: scenario,
+            refundAmount: wrongAmount,
+            customerReason: 'Wrong amount',
+            returnedQty: +refused,
+            missingQty: 0,
+            restockQty: +refused,
+            returnStatus: refused ? 'RECEIVED' : 'NOT_REQUIRED',
+          },
+        });
+        expect(rejected.status()).toBe(422);
+        expect((await rejected.json()).error?.code ?? (await rejected.json()).code).toBe('INVALID_CLAIM_DECISION');
+        expect(await walletBalance()).toBe(balanceBefore);
         const data = {
           decision: scenario,
           refundAmount,
@@ -90,6 +110,17 @@ for (const scenario of ['accept', 'expire', 'FULL_REFUND', 'PARTIAL_REFUND', 'DE
         expect(await rows(pool, 'SELECT * FROM wallet_refunds WHERE claim_id=?', [claimId])).toHaveLength(
           refundAmount ? 1 : 0,
         );
+        // The customer's wallet moves by exactly the approved amount, once, even though the decision was sent twice.
+        expect(await walletBalance()).toBe(balanceBefore + refundAmount);
+        const ledger = await (await api.get('/api/wallet/transactions?kind=REFUND&limit=5')).json();
+        const { refundId } = await results[0].json();
+        if (refundAmount) {
+          const entries = ledger.items.filter((item: { referenceId: string }) => item.referenceId === refundId);
+          expect(entries).toHaveLength(1);
+          expect(entries[0]).toMatchObject({ kind: 'REFUND', delta: refundAmount, balanceAfter: balanceBefore + refundAmount });
+        } else {
+          expect(refundId ?? null).toBeNull();
+        }
       }
       expect(Number((await receipt()).qualifyingTotal)).toBe(price - refundAmount);
       const after = await (await api.get('/api/membership')).json();
