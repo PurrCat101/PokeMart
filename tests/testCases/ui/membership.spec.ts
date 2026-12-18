@@ -10,11 +10,17 @@ test('member sees half-year progress and own claims without reviewer controls', 
   await page.getByTestId('login-password').fill(testConfig.auth.password);
   await page.getByTestId('login-submit').click();
   await expect(page.getByTestId('wallet-menu-button')).toBeVisible();
-  await page.goto('/settings');
-  await expect(page.getByText(/eligible this half-year/)).toBeVisible();
+  await page.getByTestId('profile-menu-button').click();
+  await page.getByTestId('profile-menu-account').click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByTestId('membership-tier')).toBeVisible();
+  await expect(page.getByText(/eligible spend this half-year/i)).toBeVisible();
   await expect(page.getByText('Review claims')).toHaveCount(0);
-  await page.getByText('My claims', { exact: true }).click();
-  await expect(page.getByText('Refresh list')).toBeVisible();
+  await expect(page.getByTestId('account-claims').getByText('Refresh list')).toBeVisible();
+  // Membership is a dashboard, not a setting.
+  await page.goto('/settings');
+  await expect(page.getByTestId('settings-security')).toBeVisible();
+  await expect(page.getByTestId('account-membership')).toHaveCount(0);
 });
 
 test('marketing saves a tier campaign with Bangkok dates and different coupon counts', async ({ page }) => {
@@ -31,9 +37,8 @@ test('marketing saves a tier campaign with Bangkok dates and different coupon co
     await page.getByTestId('login-password').fill(testConfig.auth.password);
     await page.getByTestId('login-submit').click();
     await expect(page.getByTestId('wallet-menu-button')).toBeVisible();
-    await page.goto('/settings');
+    await page.goto('/admin/promotions');
     await page.getByRole('button', { name: 'Maybe later' }).click();
-    await page.getByText('Manage promotions', { exact: true }).click();
     await page.getByLabel('Campaign name').fill(name);
     await page.getByRole('combobox', { name: 'Offer' }).selectOption('TIER');
     await page.getByLabel('Start (Bangkok)').fill('2027-01-01T00:00');

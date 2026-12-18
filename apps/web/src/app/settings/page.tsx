@@ -1,6 +1,5 @@
 "use client";
 
-import { Membership } from "../../components/Commerce";
 import React from "react";
 import { useApp } from "../../contexts/AppContext";
 import { Button, EmptyState, Skeleton } from "../../components/ui";
@@ -69,7 +68,6 @@ export default function SettingsRoute() {
           </div>
         </dl>
       </Card>
-      <Card title="Membership"><Membership /></Card>
     </div>
   );
 }

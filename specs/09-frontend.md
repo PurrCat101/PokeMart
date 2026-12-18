@@ -43,6 +43,8 @@ The BFF and its downstream services must be running for API-backed features to w
 
 Open a name or View details to visit /pokemon/[id] or /items/[id]. The public shop endpoints GET /api/pokemon/{id} and GET /api/items/{id} supply identity, image, type or category, KYC, price and exact stock. Keep the number on detail pages. A missing listing has no purchase controls. A failed shop request offers retry.
 
+Pokémon images on catalog cards and bag lines use PokeAPI official artwork. The web app derives the URL from the stored `spriteUrl` (`.../sprites/pokemon/25.png` becomes `.../sprites/pokemon/other/official-artwork/25.png`), so the database and API contract do not change. Item images stay pixel sprites.
+
 Basic verification is a shared purchase requirement. Omit it from catalog cards. Highlight advanced restrictions only for available items when access is unconfirmed. On detail pages show the next action for guests and underverified accounts, a review message for pending accounts and no prompt for eligible shoppers or sold out products.
 
 Only a loaded Pokémon requests PokéAPI measurements, abilities, base stats and English species text without credentials. Optional information can fail independently. The quantity limit is the smaller of stock and 99, less units already in the cart. Reload shop data after purchase. Stock is not reserved until checkout commits.
@@ -194,7 +196,11 @@ Use the numeric shop ID for catalog links and Buy now. On the detail page each f
 | Trainer wallet | `wallet-balance` (text is exactly `₽ {amount}`) |
 | Feedback | `toast-{success|error|info}`, `toast-reference` |
 | Session check | `session-unavailable`, `session-retry` |
-| Error reference | `error-reference` (login, KYC form, orders notice), `checkout-error-reference`, `checkout-uncertain-note`, `toast-reference`, `{testId}-reference` on `ErrorPage` (for example `catalog-service-error-reference`) |
+| Error reference | `error-reference` (login, KYC form, orders notice), `checkout-error-reference`, `checkout-uncertain-note`, `toast-reference` (`ErrorPage` shows no reference: a full-page outage gives the user nothing to act on) |
+
+Back office pages live under `/admin` in the same web app, separate from Settings: `/admin/promotions` (campaign form and list), `/admin/coupon-runs` (runs and Retry) and `/admin/claims` (ADMIN only). The layout reads the role from `GET /api/membership` and shows the links that role may use; a customer sees `admin-forbidden`. The role only decides what to show, the BFF checks it on every `/api/admin` request. Test IDs: `admin-shell`, `admin-role`, `admin-nav-promotions`, `admin-nav-coupon-runs`, `admin-nav-claims`, `admin-forbidden`, `admin-auth-required`, `profile-menu-back-office` (account menu link, staff only). Seeded accounts are in `docs/test-users.md`.
+
+Member dashboard lives at `/account` (menu item `profile-menu-account`), not in Settings, which keeps only editable security details. Sections: `account-membership` (`membership-tier`, `membership-points`, `membership-orders`, `membership-spend`), `account-points` (`points-list`, `points-empty`), `account-coupons` (`coupon-list`, `coupons-empty`), `account-claims`. Signed-out visitors see `account-auth-required`.
 
 UI tests belong in `tests/testCases/ui/` and run as Playwright project `ui`, independently of the real-state/database setup and other API test projects. Error and retry behavior is covered by browser-stubbed specs that use the real sign-in and catalog and stub only the failing endpoint with `page.route`: `error-reference.spec.ts` (when a reference is shown), `purchase-retry.spec.ts` (same `purchaseId` after an uncertain result) and `session-outage.spec.ts` (a failed session check is not a sign-out). They change no database state. The UI suite intentionally contains one complete successful-purchase E2E case: it signs in, chooses an affordable in-stock Pokémon, and verifies the wallet debit, stock reduction, inventory quantity increase, and purchase history entry against values observed before checkout. Configure the target origin with `WEB_BASE_URL`; it defaults to `http://localhost:4003`. Run with `npm run test:ui` after making the target web server reachable. For example:
 

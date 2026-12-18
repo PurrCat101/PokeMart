@@ -15,7 +15,7 @@ Use MARKETING for campaign management only. Revoke access by deleting the specif
 ## Review a delivery
 
 1. In order details, accept a delivered purchase or report the affected quantity and reason.
-2. Open Settings → Membership → My claims for replies. Staff use Review claims → Start review. Refresh the list after a customer responds.
+2. Open the account menu → My Account → My claims for replies. Staff use Review claims → Start review. Refresh the list after a customer responds.
 3. Record returned, missing and restocked units separately. Restock only returned units. For a refused or failed shipment, account for all units. A full refund covers the net value of the claimed quantity.
 4. Verify the wallet entry and membership progress. An order counts once all its lines close and its qualifying amount is positive. The tier changes on 1 January and 1 July in Bangkok time. Annual point balances start over on 1 January.
 
@@ -23,7 +23,7 @@ Write requests use JSON and a UUID Idempotency-Key. Include If-Match with the cu
 
 ## Campaigns
 
-Open Settings → Membership → Manage promotions as MARKETING or ADMIN. Save a draft, verify the offer and Bangkok dates, then publish it. Edit drafts directly. Pause a published offer to stop redemption. To change its terms, create a new draft and keep the old campaign paused.
+Open the account menu → Back office → Promotions as MARKETING or ADMIN. Save a draft, verify the offer and Bangkok dates, then publish it. Edit drafts directly. Pause a published offer to stop redemption. To change its terms, create a new draft and keep the old campaign paused.
 
 - Use automatic discounts, a shared code, or individual coupons issued once at campaign start or monthly on the first day at the selected Bangkok time. For different discount values per tier, create separate tier campaigns. Set the other two allocations to zero.
 - Target one or more products with `pokemon:25` or `item:5`. Groups use `type:water`, `category:medicine`, `pokemon`, `item`, or `all`. Exclusions take priority.
