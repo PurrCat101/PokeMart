@@ -10,7 +10,7 @@ SET NAMES utf8mb4;
 -- Catalog tables (pokemon_reference/item_reference and the two listings) stay separate: their
 -- columns and foreign keys really are different.
 --
--- DDL commits implicitly in MySQL, so this file is not atomic. Run it once (Liquibase changeset 010
+-- DDL commits implicitly in MySQL, so this file is not atomic. Run it once (Liquibase changeset 003-shipments-listings-checkouts
 -- does) against a database that is at migration 007; if a statement fails, restore and retry.
 
 -- 1. purchases: add the item product column next to the Pokémon one ------------------------------------

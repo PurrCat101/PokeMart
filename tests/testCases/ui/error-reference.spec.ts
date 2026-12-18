@@ -72,7 +72,7 @@ test('UI-ERR-004 an unknown error code is treated as a system fault and shows th
   await expect(page.getByTestId('login-error').getByTestId('error-reference')).toHaveText('ui-err-004');
 });
 
-test('UI-ERR-005 the catalog error page names no internal service and offers the reference', async ({ page }) => {
+test('UI-ERR-005 the catalog error page names no internal service and shows no reference', async ({ page }) => {
   await page.route('**/api/pokemon?**', (route) =>
     route.fulfill(envelope(503, 'DEPENDENCY_UNAVAILABLE', 'Catalog service is temporarily unavailable', 'ui-err-005', true)),
   );
@@ -80,7 +80,9 @@ test('UI-ERR-005 the catalog error page names no internal service and offers the
 
   const errorPage = page.getByTestId('catalog-service-error');
   await expect(errorPage).toBeVisible();
-  await expect(errorPage.getByTestId('catalog-service-error-reference')).toHaveText('ui-err-005');
+  await expect(errorPage.getByTestId('catalog-service-error-reference')).toHaveCount(0);
+  await expect(errorPage).not.toContainText('ui-err-005');
+  await expect(errorPage).not.toContainText(/tell support/i);
   await expect(errorPage).not.toContainText(/docker|BFF|upstream/i);
   await expect(errorPage).not.toContainText('503');
   await expect(errorPage).not.toContainText('DEPENDENCY_UNAVAILABLE');

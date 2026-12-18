@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { kycUsers } from '../../support/data/kycUsers';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
+import { pickDateTime } from '../../support/utils/dateTimePicker';
 test('member sees half-year progress and own claims without reviewer controls', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('sign-in').click();
@@ -43,8 +44,8 @@ test('marketing saves a tier campaign with Bangkok dates and different coupon co
     await page.getByRole('button', { name: 'Maybe later' }).click();
     await page.getByLabel('Campaign name').fill(name);
     await page.getByRole('combobox', { name: 'Offer' }).selectOption('TIER');
-    await page.getByLabel('Start (Bangkok)').fill('2027-01-01T00:00');
-    await page.getByLabel('End (Bangkok)').fill('2027-02-01T00:00');
+    await pickDateTime(page, 'campaign-start', '2027-01-01T00:00');
+    await pickDateTime(page, 'campaign-end', '2027-02-01T00:00');
     await page.getByLabel('Amount or basis points').fill('50');
     await page.getByLabel('Issue schedule').selectOption('MONTHLY');
     await page.getByLabel('GOLD coupons').fill('5');

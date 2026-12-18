@@ -1,4 +1,5 @@
 import type { CartItem, KycStatus } from "../types/api";
+import { pokemonArtworkUrl } from "./artwork";
 
 export type KycLevel = 0 | 1 | 2;
 
@@ -24,7 +25,11 @@ export function lineStock(line: CartItem): number {
 }
 
 export function lineSprite(line: CartItem): string | null {
-  return (line.kind === "pokemon" ? line.item.pokemon.spriteUrl : line.item.spriteUrl) ?? null;
+  if (line.kind === "pokemon") {
+    const url = line.item.pokemon.spriteUrl;
+    return url ? pokemonArtworkUrl(url) : null;
+  }
+  return line.item.spriteUrl ?? null;
 }
 
 export function lineTotal(line: CartItem): number {

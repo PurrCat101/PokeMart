@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { Skeleton, cx } from "./ui";
+import { ARTWORK_PATH } from "../lib/artwork";
 
 /**
  * Sprite with a skeleton until it has loaded, so a slow image never shows as an empty box. If the image fails,
@@ -37,7 +38,11 @@ export function SpriteImage({
         unoptimized
         onLoad={() => setState("loaded")}
         onError={() => setState("failed")}
-        className={cx("sprite object-contain transition-[opacity,transform] duration-200 group-hover:scale-105", state === "loaded" ? "opacity-100" : "opacity-0", className)}
+        className={cx(
+          // Painted artwork is smoothed; only the small pixel sprites (items) stay crisp.
+          !src.includes(ARTWORK_PATH) && "sprite",
+          "object-contain transition-[opacity,transform] duration-200 group-hover:scale-105",
+          state === "loaded" ? "opacity-100" : "opacity-0", className)}
       />
     </span>
   );

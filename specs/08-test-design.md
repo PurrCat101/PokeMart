@@ -241,7 +241,16 @@ Not yet covered: the KYC `timeout` fault (only `http_500` is exercised) and the 
 | NOI-007 | Several shipment events for one purchase: one send, latest status | pass | fail | FM-6 |
 | NOI-008 | Poison message goes to DLQ, the next event still arrives | pass | fail | FM-7 |
 | NOI-009 | Checkout succeeds while RabbitMQ is down; notification arrives after | pass | pass | FM-8 |
-| NOI-010 | Bell: count rises after a purchase, reading lowers it, entry stays | pass | pass | §9 |
+| NOI-010 | Bell: count rises after a purchase, reading lowers it, entry stays (starts from an empty inbox) | pass | pass | §9 |
+| NOI-012 | Bell panel pages through the whole inbox 20 at a time; entries loaded equal the badge count | pass | pass | §9 |
+| BO-001 | Customer has no back office link; /admin says no access | pass | pass | §FE |
+| BO-002 | MARKETING sees promotions and coupon runs, not claims | pass | pass | §FE |
+| BO-003 | ADMIN also sees the claims queue | pass | pass | §FE |
+| BO-004 | Include and Exclude are searchable multi-selects (OR); picked targets are saved as `pokemon:25`, `type:fire`, `category:special-balls` | pass | pass | §FE |
+| BO-005 | A campaign cannot be saved with an empty Include | pass | pass | §FE |
+| BO-006 | Date picker applies only on Apply (Cancel discards, malformed text cannot be applied); end must be after start; New campaign and Campaigns are separate tabs | pass | pass | §FE |
+| (catalog-options) | `GET /api/admin/catalog-options`: customer 403, staff gets only targets pricing understands; search by name, number, type, category | pass | pass | API |
+| (coupon-abuse) | `payment/coupon-abuse.spec.ts` (25 tests, 3 of them wait for real time): time boundaries (before `startsAt`, quote clamped to `endsAt`, expired quote, malformed dates), quote tampering (single use, other bag, other code, client-set prices), discount limits (never above covered lines, percent rounds down, cap, minimum counts covered lines only, exclude wins, no stacking), usage limits (`perUser`, `quota` races, failed checkout keeps the coupon), personal coupons (owner only, expiry boundary, single use, race), staff rules (customer 403, invalid values 400, `If-Match`/`Idempotency-Key`, duplicate code) | pass | pass | API |
 
 The naive results are part of the test design. A naive run that is green in NOI-002 to NOI-008 would mean the test does not catch the problem it is written for.
 

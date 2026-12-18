@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../../support/fixtures/notificationFixtures';
 import { testConfig } from '../../index';
-import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
 import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/checkoutBag';
+import { resetInbox, seedInbox } from '../../support/utils/notificationLab';
 
 // NOI-010: the inbox in the real browser. A purchase makes the bell's count go up, the list shows it, and marking it
 // read lowers the count while the entry stays in the list (specs/13-notifications.md, section 14).
@@ -37,8 +37,11 @@ async function bffToken(request: import('@playwright/test').APIRequestContext): 
   return ((await login.json()) as { accessToken: string }).accessToken;
 }
 
-test('NOI-010 a purchase raises the unread count; reading clears it and keeps the entry', async ({ page, request }) => {
-  const database = new MySQLConnection();
+test('NOI-010 a purchase raises the unread count; reading clears it and keeps the entry', async ({ page, request, database, provider }) => {
+  void provider; // requesting it waits until earlier events are handled, so this test is not queued behind a backlog
+  test.setTimeout(90_000);
+  // Start from an empty inbox: earlier runs leave entries, and the badge counts every unread one.
+  await resetInbox(database, testConfig.environments.real.userId);
   const bag = await openBag({ userId: testConfig.environments.real.userId, pokemonId: testConfig.environments.real.pokemonId });
   try {
     await signIn(page);
@@ -71,6 +74,36 @@ test('NOI-010 a purchase raises the unread count; reading clears it and keeps th
     await expect(panel.getByTestId('notification-item').filter({ hasText: 'Order placed' }).first()).toHaveAttribute('data-unread', 'false');
   } finally {
     await closeBag(bag);
-    await database.close();
+  }
+});
+
+test('NOI-012 the panel loads every entry the badge counts, 20 at a time', async ({ page, database }) => {
+  const userId = testConfig.environments.real.userId;
+  const total = 45;
+  try {
+    await resetInbox(database, userId);
+    await seedInbox(database, userId, total);
+    await signIn(page);
+    await expect.poll(() => unreadCount(page)).toBe(total);
+
+    await page.getByTestId('notification-bell').click();
+    const panel = page.getByTestId('notification-panel');
+    const items = panel.getByTestId('notification-item');
+    const loadMore = panel.getByTestId('notification-load-more');
+
+    await expect(items).toHaveCount(20);
+    await expect(loadMore).toContainText('25 left');
+    await loadMore.click();
+    await expect(items).toHaveCount(40);
+    await loadMore.click();
+    await expect(items).toHaveCount(total);
+    await expect(loadMore).toHaveCount(0);
+
+    // The newest entry is first and the oldest is last, so nothing was skipped or repeated.
+    await expect(items.first()).toContainText(`Seeded entry ${total}`);
+    await expect(items.last()).toContainText('Seeded entry 1');
+    await expect(page.getByTestId('notification-unread-count')).toHaveText(String(total));
+  } finally {
+    await resetInbox(database, userId);
   }
 });

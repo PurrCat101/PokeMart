@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import mysql, { RowDataPacket } from 'mysql2/promise';
-import { expect, test } from '../../support/fixtures/apiFixtures';
+import { expect, test as base } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
 import { PaymentRecoveryWorker } from '../../../apps/pokemart-api/src/payment-recovery-worker';
 import { finalizeTopUp } from '../../../apps/pokemart-api/src/payments';
@@ -9,42 +9,45 @@ const path = '/api/wallet/top-ups';
 const provider = testConfig.paymentMockBaseUrl;
 const { userId, walletBalance } = testConfig.environments.real;
 const card = { cardNumber: '4242424242424242', expMonth: 12, expYear: new Date().getFullYear() + 2, save: false };
-let db: mysql.Pool;
-let id: string;
+type TopUp = {
+  id: string;
+  db: mysql.Pool;
+  intentUrl: () => string;
+  verify: (status: 'COMPLETED' | 'FAILED' | 'UNKNOWN' | 'PENDING') => Promise<void>;
+};
 
-test.beforeEach(() => {
-  id = randomUUID();
-  db = mysql.createPool(testConfig.mysql);
+// One fresh top-up id and database pool per test. Afterwards the top-up row is removed and the wallet put back.
+const test = base.extend<{ topUp: TopUp }>({
+  topUp: async ({}, use) => {
+    const id = randomUUID();
+    const db = mysql.createPool(testConfig.mysql);
+    const intentUrl = () => provider + '/v1/payment_intents/pi_' + id.replaceAll('-', '');
+    const verify: TopUp['verify'] = async (status) => {
+      const [payments] = await db.execute<RowDataPacket[]>('SELECT status FROM top_ups WHERE top_up_id=?', [id]);
+      expect(payments).toEqual([{ status }]);
+      const [rows] = await db.execute<RowDataPacket[]>('SELECT balance FROM user_wallet WHERE user_id=?', [userId]);
+      expect(Number(rows[0].balance)).toBe(walletBalance + (status === 'COMPLETED' ? 50 : 0));
+      const [entries] = await db.execute<RowDataPacket[]>("SELECT delta, balance_after FROM wallet_entries WHERE kind='TOP_UP' AND reference_id=?", [id]);
+      expect(entries).toEqual(status === 'COMPLETED' ? [{ delta: 50, balance_after: walletBalance + 50 }] : []);
+      const [events] = await db.execute<RowDataPacket[]>('SELECT type FROM outbox_events WHERE reference_id=?', [id]);
+      const terminal = status === 'COMPLETED' || status === 'FAILED';
+      expect(events).toEqual(terminal ? [{ type: 'topup.' + status.toLowerCase() }] : []);
+    };
+    try {
+      await use({ id, db, intentUrl, verify });
+    } finally {
+      try {
+        await db.execute('DELETE FROM top_ups WHERE top_up_id=?', [id]);
+        await db.execute('UPDATE user_wallet SET balance=? WHERE user_id=?', [walletBalance, userId]);
+      } finally {
+        await db.end();
+      }
+    }
+  },
 });
-
-test.afterEach(async () => {
-  try {
-    await db.execute('DELETE FROM top_ups WHERE top_up_id=?', [id]);
-    await db.execute('UPDATE user_wallet SET balance=? WHERE user_id=?', [walletBalance, userId]);
-  } finally {
-    await db.end();
-  }
-});
-
-const intentUrl = () => provider + '/v1/payment_intents/pi_' + id.replaceAll('-', '');
-
-async function verify(status: 'COMPLETED' | 'FAILED' | 'UNKNOWN' | 'PENDING') {
-  const [payments] = await db.execute<RowDataPacket[]>(
-    'SELECT status FROM top_ups WHERE top_up_id=?', [id]);
-  expect(payments).toEqual([{ status }]);
-  const [rows] = await db.execute<RowDataPacket[]>(
-    'SELECT balance FROM user_wallet WHERE user_id=?', [userId]);
-  expect(Number(rows[0].balance)).toBe(walletBalance + (status === 'COMPLETED' ? 50 : 0));
-  const [entries] = await db.execute<RowDataPacket[]>("SELECT delta, balance_after FROM wallet_entries WHERE kind='TOP_UP' AND reference_id=?", [id]);
-  expect(entries).toEqual(status === 'COMPLETED' ? [{delta: 50, balance_after: walletBalance + 50}] : []);
-  const [events] = await db.execute<RowDataPacket[]>(
-    'SELECT type FROM outbox_events WHERE reference_id=?', [id]);
-  const terminal = status === 'COMPLETED' || status === 'FAILED';
-  expect(events).toEqual(terminal ? [{ type: 'topup.' + status.toLowerCase() }] : []);
-}
 
 for (const declined of [false, true]) {
-  test(declined ? 'declined lab card leaves balance unchanged' : 'successful top-up credits the exact amount', async ({ bffRequest, request }) => {
+  test(declined ? 'declined lab card leaves balance unchanged' : 'successful top-up credits the exact amount', async ({ bffRequest, request, topUp: { id, intentUrl, verify } }) => {
     const source = declined ? { ...card, cardNumber: '4000000000000002' } : card;
     const response = await bffRequest.post(path, { data: { topUpId: id, amount: 50, card: source } });
     expect(response.status()).toBe(declined ? 402 : 201);
@@ -55,7 +58,7 @@ for (const declined of [false, true]) {
   });
 }
 
-test('concurrent duplicate credits once and emits once', async ({ bffRequest, request }) => {
+test('concurrent duplicate credits once and emits once', async ({ bffRequest, request, topUp: { id, intentUrl, verify } }) => {
   const send = () => bffRequest.post(path, { data: { topUpId: id, amount: 50, card } });
   const responses = await Promise.all([send(), send()]);
   expect(responses.map(r => r.status()).sort()).toEqual([201, 409]);
@@ -65,14 +68,14 @@ test('concurrent duplicate credits once and emits once', async ({ bffRequest, re
   await verify('COMPLETED');
 });
 
-test('invalid amount creates no top-up', async ({ bffRequest }) => {
+test('invalid amount creates no top-up', async ({ bffRequest, topUp: { id } }) => {
   const response = await bffRequest.post(path, { data: { topUpId: id, amount: 0, card } });
   expect(response.status()).toBe(400);
   expect((await bffRequest.get(path + '/' + id)).status()).toBe(404);
 });
 
 for (const fault of ['decline', 'http_500', 'timeout_before_charge', 'charged_response_lost']) {
-  test(fault, async ({ request, bffRequest }) => {
+  test(fault, async ({ request, bffRequest, topUp: { id, db, intentUrl, verify } }) => {
     const setup = await request.put(provider + '/__test/faults', { data: { topUpId: id, fault } });
     expect(setup.ok()).toBeTruthy();
     const response = await bffRequest.post(path, { data: { topUpId: id, amount: 50, card } });
@@ -103,7 +106,7 @@ for (const fault of ['decline', 'http_500', 'timeout_before_charge', 'charged_re
   });
 }
 
-test('skip live and leased payments, recover stale PENDING once', async ({ request }) => {
+test('skip live and leased payments, recover stale PENDING once', async ({ request, topUp: { id, db, intentUrl, verify } }) => {
   const send = () => request.post(provider + '/v1/payment_intents', {
     headers: { 'Idempotency-Key': id }, data: { amount: 5000, currency: 'thb', confirm: true, metadata: { topUpId: id } },
   });

@@ -1,4 +1,4 @@
-.PHONY: help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-notifications test-notifications-naive test-observability test-mocked test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
+.PHONY: notifications-reset help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-notifications test-notifications-naive test-observability test-mocked test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
 
 # Container engine: Docker (Docker Desktop on Windows). Compose runs through the `docker compose` plugin.
 COMPOSE ?= docker compose
@@ -24,8 +24,9 @@ lint: ## Lint the web app (ESLint) and type-check every service
 	$(NPM) run build
 
 # Images are built with `docker build` before compose starts them, so `up` only starts containers.
-# Tags match what compose expects: localhost/<project>_<service>:latest (project = labplaywrightapi).
-IMAGE_PREFIX ?= localhost/labplaywrightapi_
+# Tags match what compose expects. Docker Compose names a built image <project>-<service>:latest (project = pokemart).
+# For podman-compose use IMAGE_PREFIX=localhost/pokemart_ instead.
+IMAGE_PREFIX ?= pokemart-
 
 build-images: ## Build every service image with docker
 	docker build -t $(IMAGE_PREFIX)liquibase:latest database/liquibase
@@ -150,6 +151,9 @@ test-notifications-naive: ## Same suite with the naive consumer: NOI-002..008 mu
 
 db-seed: ## Confirm baseline data is present in the local lab
 	$(COMPOSE) exec -T mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE" -e "SELECT COUNT(*) AS catalog_records FROM listings;"'
+
+notifications-reset: ## Empty every user's notification inbox and delivery attempts (the badge count accumulates across runs)
+	$(COMPOSE) exec -T mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE" -e "DELETE FROM notification_attempts; DELETE FROM notifications;"'
 
 db-migrate: ## Apply pending Liquibase changesets (safe to repeat)
 	$(COMPOSE) run --rm liquibase

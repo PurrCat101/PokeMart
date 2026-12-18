@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, type ReactNode } from 'react';
 import { request } from '../lib/api';
-import { Button, Skeleton, money } from './ui';
+import { Button, Skeleton, StatusBadge, money } from './ui';
 
 export const field =
   'block w-full rounded-md border border-line bg-surface px-3 py-2 text-sm';
@@ -118,21 +118,34 @@ function ClaimDetails({ id, admin = false }: { id: string; admin?: boolean }) {
     <Resource<Claim> path={path} revalidate>
       {(c, send, reload) => (
         <>
-          <p className="break-words">
-            {c.reasonCode} · {c.quantity} units · {c.status}{' '}
-            <button className="underline" onClick={reload}>
-              Refresh
-            </button>
-          </p>
-          <p>{c.description}</p>
-          {c.messages.map((m, i) => (
-            <p className="border-l-2 border-line pl-3" key={i}>
-              {m.message}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="break-words text-sm">
+              <span className="font-semibold">{c.reasonCode.replaceAll('_', ' ')}</span> ·{' '}
+              <span className="font-mono tabular-nums">{c.quantity}</span> units
             </p>
-          ))}
+            <span className="flex items-center gap-2">
+              <StatusBadge state={c.status} />
+              {admin && (
+                <Button size="sm" variant="ghost" onClick={reload}>
+                  Refresh
+                </Button>
+              )}
+            </span>
+          </div>
+          <p className="rounded-md bg-surface-2 px-3 py-2 text-sm">{c.description}</p>
+          {c.messages.length > 0 && (
+            <ul className="space-y-2">
+              {c.messages.map((m, i) => (
+                <li className="border-l-2 border-line-strong pl-3 text-sm" key={i}>
+                  {m.message}
+                </li>
+              ))}
+            </ul>
+          )}
           {c.decision && (
-            <p>
-              {c.decision} · {money(c.refundAmount)} · {c.customerReason}
+            <p className="rounded-md border border-line px-3 py-2 text-sm">
+              <span className="font-semibold">{c.decision.replaceAll('_', ' ')}</span> ·{' '}
+              <span className="font-mono tabular-nums">{money(c.refundAmount)}</span> · {c.customerReason}
             </p>
           )}
           {admin && c.status === 'OPEN' && (
@@ -375,22 +388,49 @@ export function Queue({ admin = false, open: expanded = false, bare = false }: {
         {({ items }, _, reload) => (
           <>
             {admin && (
-              <button className="underline" onClick={reload}>
-                Refresh list
-              </button>
-            )}
-            {!items.length && <p>No claims.</p>}
-            {items.map((c) => (
-              <div key={c.claimId} className="border-t border-line py-2">
-                <button
-                  className="break-all text-left"
-                  onClick={() => open(id === c.claimId ? '' : c.claimId)}
-                >
-                  {c.status} · {c.purchaseId}
-                </button>
-                {id === c.claimId && <ClaimDetails id={id} admin={admin} />}
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-fg-muted">
+                  Open a claim to review the customer's report, ask for more information or decide.
+                </p>
+                <Button size="sm" onClick={reload}>
+                  Refresh list
+                </Button>
               </div>
-            ))}
+            )}
+            {!items.length && (
+              <p className="text-fg-muted" data-testid="claims-empty">
+                No claims.
+              </p>
+            )}
+            {items.length > 0 && (
+              <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+                {items.map((c) => (
+                  <li key={c.claimId} className="px-4 py-3">
+                    <button
+                      type="button"
+                      aria-expanded={id === c.claimId}
+                      className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
+                      onClick={() => open(id === c.claimId ? '' : c.claimId)}
+                    >
+                      <span className="min-w-0 truncate font-mono text-xs" title={c.purchaseId}>
+                        {c.purchaseId}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <StatusBadge state={c.status} />
+                        <span aria-hidden="true" className="text-fg-muted">
+                          {id === c.claimId ? '▴' : '▾'}
+                        </span>
+                      </span>
+                    </button>
+                    {id === c.claimId && (
+                      <div className="mt-3 border-t border-line pt-3">
+                        <ClaimDetails id={id} admin={admin} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </Resource>

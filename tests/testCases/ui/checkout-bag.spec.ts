@@ -1,9 +1,29 @@
 import type { Page } from '@playwright/test';
 import { RowDataPacket } from 'mysql2';
-import { expect, test } from '../../support/fixtures/apiFixtures';
+import { expect, test as base } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
 import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
 import { PurchaseStateSnapshot, restorePurchaseState, snapshotPurchaseState } from '../../support/utils/purchaseState';
+
+// Cleanup for a test that buys through the browser. `snapshots` is filled by the test (the state to put back);
+// `checkoutIds` collects every checkoutId the web app sends, so exactly those rows are removed afterwards.
+const test = base.extend<{ snapshots: Map<number, PurchaseStateSnapshot>; checkoutIds: Set<string> }>({
+  snapshots: async ({}, use) => {
+    await use(new Map());
+  },
+  checkoutIds: async ({ page, database, snapshots, testEnvironment }, use) => {
+    const checkoutIds = new Set<string>();
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/checkouts')) checkoutIds.add(request.postDataJSON().checkoutId);
+    });
+    await use(checkoutIds);
+    if (checkoutIds.size) {
+      await database.query('DELETE FROM purchases WHERE checkout_id IN (?)', [[...checkoutIds]]);
+      await database.query('DELETE FROM checkouts WHERE id IN (?)', [[...checkoutIds]]);
+    }
+    for (const [id, snapshot] of snapshots) await restorePurchaseState(database, testEnvironment.userId, id, snapshot);
+  },
+});
 
 // A bag of SEVERAL lines through the real browser, BFF, service and MySQL (nothing stubbed). A checkout is atomic:
 // every line is bought together, or the order is not placed and nothing is charged.
@@ -47,33 +67,7 @@ async function walletOf(database: MySQLConnection, userId: string): Promise<numb
 }
 
 test.describe('UI-BAG: a multi-line bag is bought as one unit', () => {
-  let database: MySQLConnection;
-  const snapshots = new Map<number, PurchaseStateSnapshot>();
-  const checkoutIds = new Set<string>();
-
-  test.beforeEach(({ page }) => {
-    database = new MySQLConnection();
-    snapshots.clear();
-    checkoutIds.clear();
-    // Remember every checkoutId the web app sends, so cleanup can remove exactly those rows.
-    page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().endsWith('/api/checkouts')) checkoutIds.add(request.postDataJSON().checkoutId);
-    });
-  });
-
-  test.afterEach(async ({ testEnvironment }) => {
-    try {
-      if (checkoutIds.size) {
-        await database.query('DELETE FROM purchases WHERE checkout_id IN (?)', [[...checkoutIds]]);
-        await database.query('DELETE FROM checkouts WHERE id IN (?)', [[...checkoutIds]]);
-      }
-      for (const [id, snapshot] of snapshots) await restorePurchaseState(database, testEnvironment.userId, id, snapshot);
-    } finally {
-      await database.close();
-    }
-  });
-
-  test('UI-BAG-001 two Pokémon in the bag are bought together: two receipts, one charge, both orders listed', async ({ page, testEnvironment }) => {
+  test('UI-BAG-001 two Pokémon in the bag are bought together: two receipts, one charge, both orders listed', async ({ page, testEnvironment, database, snapshots, checkoutIds }) => {
     test.setTimeout(60_000);
     await signIn(page);
     const bag = await addTwoPokemonToBag(page);
@@ -105,7 +99,7 @@ test.describe('UI-BAG: a multi-line bag is bought as one unit', () => {
     expect(await rows.count()).toBeGreaterThanOrEqual(2);
   });
 
-  test('UI-BAG-002 when one line cannot be bought, the order is not placed, nothing is charged and the bag is kept', async ({ page, testEnvironment }) => {
+  test('UI-BAG-002 when one line cannot be bought, the order is not placed, nothing is charged and the bag is kept', async ({ page, testEnvironment, database, snapshots, checkoutIds }) => {
     test.setTimeout(60_000);
     await signIn(page);
     const bag = await addTwoPokemonToBag(page);

@@ -27,6 +27,9 @@ const seed = (): Map<string, Record> => {
     // unknown users read as level 0 / ACTIVE, and each test sets its own record through PUT /__test/users/{userId}.
     ['lab-user-001', { level: 1, status: 'ACTIVE', updatedAt: now }],
     ['lab-empty-user-001', { level: 0, status: 'ACTIVE', updatedAt: now }],
+    // Back office accounts (database/seed/023_seed_admin_users.sql) are fully verified, so they can shop at any level.
+    ['lab-admin-001', { level: 2, status: 'ACTIVE', updatedAt: now }],
+    ['lab-marketing-001', { level: 2, status: 'ACTIVE', updatedAt: now }],
   ]);
 };
 let users = seed();

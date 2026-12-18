@@ -3,11 +3,6 @@ import { expectPublicError } from '../../support/utils/expectPublicError';
 
 const purchaseId = '00000000-0000-4000-8000-000000000001';
 
-test.beforeEach(async ({ bffRequest }) => {
-  const response = await bffRequest.delete('/__admin/requests');
-  expect(response.ok()).toBeTruthy();
-});
-
 test('WireMock returns the documented exact error bodies for every public error code and endpoint trigger', async ({ bffRequest }) => {
   const cases: Array<{
     scenario: string;

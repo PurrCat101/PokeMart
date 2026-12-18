@@ -6,34 +6,8 @@ import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/chec
 import { ShippingWorker } from '../../../apps/pokemart-api/src/shipping-worker';
 
 test.describe('Shipping Integration and Resilience Suite', () => {
-  let database: MySQLConnection;
-  let worker: ShippingWorker;
-
-  test.beforeEach(async ({ shippingMock }) => {
-    database = new MySQLConnection();
-    await shippingMock.reset();
-    await shippingMock.setMode('success');
-    worker = new ShippingWorker({
-      shippingBaseUrl: 'http://localhost:4002',
-      requestTimeoutMs: 1000,
-      maxAttempts: 3,
-      batchSize: 10,
-      backoffBaseMs: 50,
-      backoffMaxMs: 200,
-    });
-  });
-
-  test.afterEach(async ({ shippingMock }) => {
-    await worker.close();
-    await shippingMock.reset();
-    await database.close();
-  });
-
   // Scenario 1: Purchase succeeds; delivery is initially WAITING_FOR_SHIPMENT, then becomes LABEL_CREATED with a tracking number after worker succeeds.
-  test('1. Purchase succeeds; shipment starts WAITING_FOR_SHIPMENT and advances to LABEL_CREATED', async ({
-    bffRequest,
-    testEnvironment,
-  }) => {
+  test('1. Purchase succeeds; shipment starts WAITING_FOR_SHIPMENT and advances to LABEL_CREATED', async ({ bffRequest, testEnvironment, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -57,7 +31,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       expect(initialShipment.attemptCount).toBe(0);
 
       // Trigger worker sweep
-      const processed = await worker.processDueShipments();
+      const processed = await shippingWorker.processDueShipments();
       expect(processed).toBeGreaterThanOrEqual(1);
 
       // Verify status after worker processed
@@ -77,11 +51,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 2: Provider returns 500; purchase committed, shipment scheduled for retry, API healthy.
-  test('2. Provider returns 500; purchase committed, shipment scheduled for RETRY_WAIT', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('2. Provider returns 500; purchase committed, shipment scheduled for RETRY_WAIT', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -95,7 +65,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       expect(createResponse.status()).toBe(201);
 
       // Worker executes against 500 mock
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect(shipmentRes.status()).toBe(200);
@@ -117,11 +87,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 3: Provider returns 429; worker honors Retry-After or applies bounded retry policy.
-  test('3. Provider returns 429; worker sets RETRY_WAIT and updates attemptCount', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('3. Provider returns 429; worker sets RETRY_WAIT and updates attemptCount', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -134,7 +100,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       });
       expect(createResponse.status()).toBe(201);
 
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect(shipmentRes.status()).toBe(200);
@@ -150,10 +116,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 18: a bag bought through POST /checkouts gets one shipment per line, each shipped on its own.
-  test('18. Checkout of two lines creates two shipments that both advance to LABEL_CREATED with their own tracking number', async ({
-    bffRequest,
-    testEnvironment,
-  }) => {
+  test('18. Checkout of two lines creates two shipments that both advance to LABEL_CREATED with their own tracking number', async ({ bffRequest, testEnvironment, shippingWorker }) => {
     const bag = await openBag(testEnvironment);
     try {
       const response = await bffRequest.post('/api/checkouts', { data: body(bag, newCheckoutId(bag)) });
@@ -166,7 +129,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         expect(initial).toMatchObject({ purchaseId, orderStatus: 'ORDER_PLACED', processingStatus: 'PENDING', deliveryStatus: 'WAITING_FOR_SHIPMENT', trackingNumber: null, attemptCount: 0 });
       }
 
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const tracking: string[] = [];
       for (const purchaseId of purchaseIds) {
@@ -183,11 +146,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 19: the bag was committed atomically, but its shipments are independent; an outage retries each line.
-  test('19. Provider outage after a checkout: both lines wait for retry, then recover without a new checkout', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('19. Provider outage after a checkout: both lines wait for retry, then recover without a new checkout', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const bag = await openBag(testEnvironment);
     try {
       await shippingMock.setMode('unavailable');
@@ -195,7 +154,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       expect(response.status()).toBe(201); // the order is committed even though shipping is down
       const purchaseIds: string[] = (await response.json()).purchases.map((purchase: { purchaseId: string }) => purchase.purchaseId);
 
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
       for (const purchaseId of purchaseIds) {
         const shipment = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
         expect(shipment.processingStatus).toBe('RETRY_WAIT');
@@ -204,7 +163,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
       await shippingMock.setMode('success');
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id IN (?)', [purchaseIds]);
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       for (const purchaseId of purchaseIds) {
         const shipment = await (await bffRequest.get(`/api/purchases/${purchaseId}/shipment`)).json();
@@ -217,11 +176,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 4 & 5: Provider unavailable then recovers; pending shipment obtains tracking number without new purchase.
-  test('4 & 5. Provider unavailable then recovers; shipment retried without new purchase', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('4 & 5. Provider unavailable then recovers; shipment retried without new purchase', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -235,7 +190,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       expect(createResponse.status()).toBe(201);
 
       // Worker attempt 1 -> fails with 503
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes1 = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await shipmentRes1.json()).processingStatus).toBe('RETRY_WAIT');
@@ -247,7 +202,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id = ?', [purchaseId]);
 
       // Worker attempt 2 -> succeeds
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes2 = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       const shipment2 = await shipmentRes2.json();
@@ -263,11 +218,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 6: Ambiguous timeout; retry uses same purchaseId and no duplicate provider shipment.
-  test('6. Ambiguous timeout; retry uses same purchaseId and prevents duplicate provider shipments', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('6. Ambiguous timeout; retry uses same purchaseId and prevents duplicate provider shipments', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -280,7 +231,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       });
 
       // Worker attempt with short timeout (1000ms), mock delays 6000ms -> timeout
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes1 = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await shipmentRes1.json()).processingStatus).toBe('UNKNOWN');
@@ -290,7 +241,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id = ?', [purchaseId]);
 
       // Retry
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes2 = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       const shipment2 = await shipmentRes2.json();
@@ -311,11 +262,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 7: Max attempts exhausted; shipment becomes FAILED.
-  test('7. Max attempts exhausted; shipment becomes FAILED without infinite retry', async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('7. Max attempts exhausted; shipment becomes FAILED without infinite retry', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -328,13 +275,13 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       });
 
       // Attempt 1
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
       // Attempt 2
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id = ?', [purchaseId]);
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
       // Attempt 3 (configured maxAttempts is 3)
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id = ?', [purchaseId]);
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const shipmentRes = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       const shipment = await shipmentRes.json();
@@ -344,7 +291,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
       // Another sweep should NOT pick it up
       await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id = ?', [purchaseId]);
-      const pickedUp = await worker.processDueShipments();
+      const pickedUp = await shippingWorker.processDueShipments();
       expect(pickedUp).toBe(0);
     } finally {
       if (snapshot) await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
@@ -354,10 +301,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 8: Multiple due shipments are processed in bounded batches.
-  test('8. Multiple due shipments are processed in bounded batches', async ({
-    bffRequest,
-    testEnvironment,
-  }) => {
+  test('8. Multiple due shipments are processed in bounded batches', async ({ bffRequest, testEnvironment, database, shippingWorker }) => {
     const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -371,7 +315,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       }
 
       // Process batch
-      const processedCount = await worker.processDueShipments();
+      const processedCount = await shippingWorker.processDueShipments();
       expect(processedCount).toBeGreaterThanOrEqual(2);
 
       for (const id of purchaseIds) {
@@ -389,10 +333,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 9: Two workers overlap; leases prevent concurrent claims.
-  test('9. Two workers overlap; lease lock prevents duplicate claims', async ({
-    bffRequest,
-    testEnvironment,
-  }) => {
+  test('9. Two workers overlap; lease lock prevents duplicate claims', async ({ bffRequest, testEnvironment, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
     const worker2 = new ShippingWorker({
@@ -409,7 +350,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
       // Concurrently run processDueShipments on both workers
       const [count1, count2] = await Promise.all([
-        worker.processDueShipments(),
+        shippingWorker.processDueShipments(),
         worker2.processDueShipments(),
       ]);
 
@@ -424,10 +365,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 10: Worker stopped and restarted; expired claims are recovered.
-  test('10. Worker crash recovery; expired lease allows work to be reclaimed', async ({
-    bffRequest,
-    testEnvironment,
-  }) => {
+  test('10. Worker crash recovery; expired lease allows work to be reclaimed', async ({ bffRequest, testEnvironment, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -447,7 +385,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       );
 
       // Fresh worker sweeps and recovers it
-      const processed = await worker.processDueShipments();
+      const processed = await shippingWorker.processDueShipments();
       expect(processed).toBe(1);
 
       const shipmentRes = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
@@ -460,11 +398,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 11: A user cannot query another user's shipment.
-  test('11. Owner scoping; user cannot query another user shipment', async ({
-    bffRequest,
-    request,
-    testEnvironment,
-  }) => {
+  test('11. Owner scoping; user cannot query another user shipment', async ({ bffRequest, request, testEnvironment, database }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -501,10 +435,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
   });
 
   // Scenario 12: Validation tests (malformed UUID, unauthorized, not found).
-  test('12. Validation tests: malformed UUID, missing auth, unknown purchase', async ({
-    bffRequest,
-    request,
-  }) => {
+  test('12. Validation tests: malformed UUID, missing auth, unknown purchase', async ({ bffRequest, request, database, shippingWorker }) => {
     // Malformed UUID
     const badUuidRes = await bffRequest.get('/api/purchases/invalid-uuid/shipment');
     expect(badUuidRes.status()).toBe(400);
@@ -522,11 +453,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
   // Scenario 13 & Delivery progression: test provider delivery status advance and worker sync.
   for (const terminal of ['DELIVERED','REFUSED'] as const)
-  test('13. Delivery status progression through IN_TRANSIT, OUT_FOR_DELIVERY, '+terminal, async ({
-    bffRequest,
-    testEnvironment,
-    shippingMock,
-  }) => {
+  test('13. Delivery status progression through IN_TRANSIT, OUT_FOR_DELIVERY, '+terminal, async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
     const purchaseId = testEnvironment.purchaseId();
     let snapshot: PurchaseStateSnapshot | undefined;
 
@@ -537,7 +464,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       });
 
       // Worker creates label
-      await worker.processDueShipments();
+      await shippingWorker.processDueShipments();
 
       const [rows] = await database.query<RowDataPacket[]>(
         'SELECT provider_shipment_id FROM shipments WHERE purchase_id = ?',
@@ -548,19 +475,19 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
       // Step 1: Advance to IN_TRANSIT in mock
       await shippingMock.updateDeliveryStatus(providerShipmentId, 'IN_TRANSIT');
-      await worker.syncDeliveryStatus(purchaseId);
+      await shippingWorker.syncDeliveryStatus(purchaseId);
       let res = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await res.json()).deliveryStatus).toBe('IN_TRANSIT');
 
       // Step 2: Advance to OUT_FOR_DELIVERY
       await shippingMock.updateDeliveryStatus(providerShipmentId, 'OUT_FOR_DELIVERY');
-      await worker.syncDeliveryStatus(purchaseId);
+      await shippingWorker.syncDeliveryStatus(purchaseId);
       res = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await res.json()).deliveryStatus).toBe('OUT_FOR_DELIVERY');
 
       // Carrier outcome starts a confirmation window or opens a claim.
       await shippingMock.updateDeliveryStatus(providerShipmentId, terminal);
-      await worker.syncDeliveryStatus(purchaseId);
+      await shippingWorker.syncDeliveryStatus(purchaseId);
       res = await bffRequest.get(`/api/purchases/${purchaseId}/shipment`);
       expect((await res.json()).deliveryStatus).toBe(terminal);
       const receipt = await (await bffRequest.get('/api/purchases/'+purchaseId+'/receipt')).json();
@@ -588,14 +515,14 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         recoveryCooldownMs: 0,
       });
 
-    async function exhaustAttempts(purchaseIds: string[]) {
+    async function exhaustAttempts(database: MySQLConnection, shippingWorker: ShippingWorker, purchaseIds: string[]) {
       for (let attempt = 0; attempt < 3; attempt++) {
         await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE processing_status = "RETRY_WAIT" AND purchase_id IN (?)', [purchaseIds]);
-        await worker.processDueShipments();
+        await shippingWorker.processDueShipments();
       }
     }
 
-    async function cleanup(purchaseIds: string[], snapshot?: PurchaseStateSnapshot, testEnvironment?: { userId: string; pokemonId: number }) {
+    async function cleanup(database: MySQLConnection, purchaseIds: string[], snapshot?: PurchaseStateSnapshot, testEnvironment?: { userId: string; pokemonId: number }) {
       if (snapshot && testEnvironment) await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
       for (const id of purchaseIds) {
         await database.query('DELETE FROM shipments WHERE purchase_id=?', [id]);
@@ -603,11 +530,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       }
     }
 
-    test('14. Outage outlasts maxAttempts; after the provider returns the worker recovers FAILED shipments by itself', async ({
-      bffRequest,
-      testEnvironment,
-      shippingMock,
-    }) => {
+    test('14. Outage outlasts maxAttempts; after the provider returns the worker recovers FAILED shipments by itself', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
       const recoveryWorker = newRecoveryWorker();
@@ -620,7 +543,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
           expect(created.status()).toBe(201);
         }
 
-        await exhaustAttempts(purchaseIds);
+        await exhaustAttempts(database, shippingWorker, purchaseIds);
         for (const id of purchaseIds) {
           const shipment = await (await bffRequest.get(`/api/purchases/${id}/shipment`)).json();
           expect(shipment.processingStatus).toBe('FAILED');
@@ -629,7 +552,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
         // Plain sweeps never pick FAILED rows up again: this is the stranded state.
         await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE purchase_id IN (?)', [purchaseIds]);
-        expect(await worker.processDueShipments()).toBe(0);
+        expect(await shippingWorker.processDueShipments()).toBe(0);
 
         // The provider comes back; one recovery sweep must clear the whole backlog.
         await shippingMock.setMode('success');
@@ -643,15 +566,11 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         }
       } finally {
         await recoveryWorker.close();
-        await cleanup(purchaseIds, snapshot, testEnvironment);
+        await cleanup(database, purchaseIds, snapshot, testEnvironment);
       }
     });
 
-    test('15. Provider still down; recovery sends one probe, not one request per stranded shipment', async ({
-      bffRequest,
-      testEnvironment,
-      shippingMock,
-    }) => {
+    test('15. Provider still down; recovery sends one probe, not one request per stranded shipment', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
       const recoveryWorker = newRecoveryWorker();
@@ -662,7 +581,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         for (const id of purchaseIds) {
           await bffRequest.post('/api/purchases', { data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
         }
-        await exhaustAttempts(purchaseIds);
+        await exhaustAttempts(database, shippingWorker, purchaseIds);
 
         const before = (await shippingMock.getRequests()).filter((r: any) => r.path === '/v1/shipments').length;
         expect(await recoveryWorker.recoverFailedShipments()).toBe(0);
@@ -680,11 +599,11 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         expect(await recoveryWorker.recoverFailedShipments()).toBe(3);
       } finally {
         await recoveryWorker.close();
-        await cleanup(purchaseIds, snapshot, testEnvironment);
+        await cleanup(database, purchaseIds, snapshot, testEnvironment);
       }
     });
 
-    test('16. Permanent failure (4xx) is not revived', async ({ bffRequest, testEnvironment }) => {
+    test('16. Permanent failure (4xx) is not revived', async ({ bffRequest, testEnvironment, database }) => {
       const purchaseId = testEnvironment.purchaseId();
       let snapshot: PurchaseStateSnapshot | undefined;
       const recoveryWorker = newRecoveryWorker();
@@ -703,15 +622,11 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         expect(shipment.attemptCount).toBe(1);
       } finally {
         await recoveryWorker.close();
-        await cleanup([purchaseId], snapshot, testEnvironment);
+        await cleanup(database, [purchaseId], snapshot, testEnvironment);
       }
     });
 
-    test('17. Delivery sync rotates through shipments so none is starved by the batch limit', async ({
-      bffRequest,
-      testEnvironment,
-      shippingMock,
-    }) => {
+    test('17. Delivery sync rotates through shipments so none is starved by the batch limit', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
       const narrowWorker = new ShippingWorker({ shippingBaseUrl: 'http://localhost:4002', requestTimeoutMs: 1000, batchSize: 1 });
@@ -721,7 +636,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         for (const id of purchaseIds) {
           await bffRequest.post('/api/purchases', { data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
         }
-        await worker.processDueShipments();
+        await shippingWorker.processDueShipments();
 
         const [rows] = await database.query<RowDataPacket[]>(
           'SELECT provider_shipment_id FROM shipments WHERE purchase_id = ?',
@@ -745,7 +660,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         expect(res.deliveryStatus).toBe('IN_TRANSIT');
       } finally {
         await narrowWorker.close();
-        await cleanup(purchaseIds, snapshot, testEnvironment);
+        await cleanup(database, purchaseIds, snapshot, testEnvironment);
       }
     });
   });

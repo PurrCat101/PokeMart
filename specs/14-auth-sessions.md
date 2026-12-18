@@ -1,10 +1,10 @@
 # 14 — Auth Sessions: Refresh Rotation and Revocation
 
-Status: **implemented** (migrations `015` and `016`, changesets `017` and `018`). This spec replaces the stateless-JWT-only demo login for the lab's session flow. It supersedes the "no refresh/revocation" statements listed in section 10.
+Status: **implemented** (migrations `015` and `016`, changeset `004-notifications-payments-auth`). This spec replaces the stateless-JWT-only demo login for the lab's session flow. It supersedes the "no refresh/revocation" statements listed in section 10.
 
 **Implementation notes (where the code differs from the first draft):**
 - All time comparisons use `UTC_TIMESTAMP(3)`, not `NOW(3)`. The API and the DB both work in UTC, so the JS clock and the DB agree.
-- `auth_sessions.user_id` has `ON DELETE CASCADE` (changeset `018`), so deleting a user also removes its sessions.
+- `auth_sessions.user_id` has `ON DELETE CASCADE` (changeset `004-notifications-payments-auth`), so deleting a user also removes its sessions.
 - The PokéMart API's `POST /pokemart/v1/auth/logout-all` is internal only. The BFF does not expose it, so a public route returns 404.
 - Test helper `tests/testCases/PokeAPI/support.ts` creates a real `auth_sessions` row for the user it signs, because tokens without a `sid` are rejected by design.
 
@@ -32,7 +32,7 @@ Out of scope: registration, password reset, MFA, a user-facing "active devices" 
 
 ## 3. Data model
 
-Migration: `database/migrations/015_auth_sessions.sql`, registered as a new changeSet `017-auth-sessions` in `database/liquibase/db.changelog-master.yaml` (same pattern as `016-payment-methods`). Liquibase is the source of truth for the lab schema. `database/migrations/*.sql` is applied only through the changelog. Add the new `idle_expires_at` column to both tables in the file, not as a later ALTER.
+Migration: `database/migrations/015_auth_sessions.sql`, registered as a new changeSet `004-notifications-payments-auth` in `database/liquibase/db.changelog-master.yaml` (same pattern as the other schema migrations). Liquibase is the source of truth for the lab schema. `database/migrations/*.sql` is applied only through the changelog. Add the new `idle_expires_at` column to both tables in the file, not as a later ALTER.
 
 ### `auth_sessions`
 

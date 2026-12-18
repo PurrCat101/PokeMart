@@ -176,6 +176,55 @@ export function campaigns(router: Router, pool: Pool) {
       })),
     });
   });
+  // Suggestions for the Include / Exclude pickers: the same targets pricing.ts understands (all, pokemon, item,
+  // pokemon:ID, item:ID, category:X, type:X). `q` narrows by name or id; without it only the broad choices come back.
+  router.get('/admin/catalog-options', async (req, res) => {
+    const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 40);
+    const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+    const id = /^[1-9]\d{0,8}$/.test(q) ? Number(q) : -1;
+    type Option = { value: string; label: string; group: string };
+    const shortcuts: Option[] = [
+      { value: 'all', label: 'Everything', group: 'Everything' },
+      { value: 'pokemon', label: 'All Pokémon', group: 'Everything' },
+      { value: 'item', label: 'All items', group: 'Everything' },
+    ].filter((o) => !q || (o.value + ' ' + o.label.toLowerCase()).includes(q));
+    const categories = await rows(
+      pool,
+      'SELECT DISTINCT category v FROM item_reference WHERE category IS NOT NULL AND category LIKE ? ORDER BY category LIMIT 20',
+      [like],
+    );
+    const types = await rows(
+      pool,
+      `SELECT DISTINCT jt.t v FROM pokemon_reference p, JSON_TABLE(p.types, '$[*]' COLUMNS(t VARCHAR(30) PATH '$')) jt
+       WHERE jt.t LIKE ? ORDER BY jt.t LIMIT 20`,
+      [like],
+    );
+    const pokemon = q
+      ? await rows(
+          pool,
+          `SELECT p.source_id v,p.name n FROM pokemon_reference p JOIN listings l ON l.pokemon_source_id=p.source_id
+           WHERE p.name LIKE ? OR p.source_id=? ORDER BY p.source_id LIMIT 10`,
+          [like, id],
+        )
+      : [];
+    const items = q
+      ? await rows(
+          pool,
+          `SELECT i.source_id v,i.name n FROM item_reference i JOIN listings l ON l.item_source_id=i.source_id
+           WHERE i.name LIKE ? OR i.source_id=? ORDER BY i.source_id LIMIT 10`,
+          [like, id],
+        )
+      : [];
+    res.json({
+      items: [
+        ...shortcuts,
+        ...types.map((r) => ({ value: 'type:' + r.v, label: 'Pokémon type: ' + r.v, group: 'Pokémon type' })),
+        ...categories.map((r) => ({ value: 'category:' + r.v, label: 'Item category: ' + r.v, group: 'Item category' })),
+        ...pokemon.map((r) => ({ value: 'pokemon:' + r.v, label: r.n + ' · Pokémon #' + r.v, group: 'Pokémon' })),
+        ...items.map((r) => ({ value: 'item:' + r.v, label: r.n + ' · item #' + r.v, group: 'Item' })),
+      ],
+    });
+  });
   router.get('/admin/coupon-runs', async (req, res) => {
     res.json({
       items: await rows(

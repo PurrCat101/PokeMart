@@ -477,7 +477,7 @@ app.post('/api/purchases', async (req, res, next) => { try { validatePurchase(re
 app.post('/api/checkouts', async (req, res, next) => { try { validateCheckout(req.body); await relay(req, res, '/pokemart/v1/checkouts', 'POST', req.body, mapCheckout); } catch (error) { next(error); } });
 app.get('/api/checkouts/:id',async(req,res)=>relay(req,res,'/pokemart/v1/checkouts/'+encodeURIComponent(String(req.params.id)),'GET',undefined,mapCheckout));
 app.all([
-  '/api/admin/coupon-runs','/api/admin/coupon-runs/:id/retry','/api/admin/promotions/:id/preview',
+  '/api/admin/coupon-runs','/api/admin/coupon-runs/:id/retry','/api/admin/catalog-options','/api/admin/promotions/:id/preview',
   '/api/checkout-quotes','/api/promotions','/api/me/coupons','/api/admin/promotions','/api/admin/promotions/:id/publish','/api/admin/promotions/:id/pause','/api/admin/promotions/:id/resume','/api/admin/promotions/:id/edit',
   '/api/membership',
   '/api/loyalty/transactions',

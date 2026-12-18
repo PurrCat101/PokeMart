@@ -99,7 +99,7 @@ npm run test:e2e
 
 ราคา Pokémon ใช้ base experience คำนวณแล้วปัดทีละ 50 ส่วน Item ใช้ PokéAPI cost เมื่อมีค่า ข้อมูลตั้งต้นอยู่ใน `010_reference_pokemon.sql`, `011_reference_items.sql` และ `012_seed_catalog.sql` โดย Pokémon และ Item ทั่วไปต้องมี KYC level 1 ส่วน Item ระดับ Master เช่น Master Ball และยาระดับสูงต้องมี level 2
 
-เมื่อ cost เป็น 0 และราคาเดิมเป็น 100 ระบบใช้ [ราคาตั้งต้นของร้าน](../database/seed/022_item_prices.sql) ผ่าน Liquibase changeset 024 ครั้งเดียว ของที่มีลำดับความสามารถกำหนดราคาเป็นรายชิ้น เช่น Potion 120, Super Potion 300, Hyper Potion 600 และ Max Potion 950 ส่วนรายการอื่นใช้ช่วงราคาตามหมวดและ CRC32 ของชื่อเพื่อให้ได้ราคาเดิมทุกครั้งที่สร้างฐานใหม่ ราคาที่ใช้ซื้อจริงมาจาก `listings.price` ประวัติการซื้อเก็บราคาเดิมตอนสั่งซื้อ
+เมื่อ cost เป็น 0 และราคาเดิมเป็น 100 ระบบใช้ [ราคาตั้งต้นของร้าน](../database/seed/022_item_prices.sql) ผ่าน Liquibase changeset 006-item-prices ครั้งเดียว ของที่มีลำดับความสามารถกำหนดราคาเป็นรายชิ้น เช่น Potion 120, Super Potion 300, Hyper Potion 600 และ Max Potion 950 ส่วนรายการอื่นใช้ช่วงราคาตามหมวดและ CRC32 ของชื่อเพื่อให้ได้ราคาเดิมทุกครั้งที่สร้างฐานใหม่ ราคาที่ใช้ซื้อจริงมาจาก `listings.price` ประวัติการซื้อเก็บราคาเดิมตอนสั่งซื้อ
 
 ที่มาข้อมูล: [PokeAPI REST API](https://pokeapi.co/). ตรวจสอบ license/attribution ก่อนนำ snapshot ไปแจกจ่ายต่อ
 
@@ -148,6 +148,7 @@ npm run test:e2e
 | [`05-operations.md`](05-operations.md) | Compose และ operations |
 | [`06-acceptance-and-decisions.md`](06-acceptance-and-decisions.md) | Acceptance criteria และ decisions |
 | [`09-frontend.md`](09-frontend.md) | Web frontend, API boundary และ local runtime |
+| [`../docs/test-users.md`](../docs/test-users.md) | บัญชีทดลองและ password สำหรับ local |
 | [`10-shipping-integration.md`](10-shipping-integration.md) | Shipping provider, shipment lifecycle, retry/batch, recovery และ UI/API test scenarios |
 | [`11-payment-integration.md`](11-payment-integration.md) | Payment mock, wallet top-up และ idempotent recovery contract |
 | [`12-kyc.md`](12-kyc.md) | KYC levels และ purchase gating |

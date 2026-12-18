@@ -7,6 +7,7 @@ import { verificationTitle } from "../lib/cart";
 import { useApp } from "../contexts/AppContext";
 import { Button, Skeleton, money, titleCase } from "./ui";
 import { SpriteImage } from "./SpriteImage";
+import { pokemonArtworkUrl } from "../lib/artwork";
 import { TypeBadge } from "./TypeBadge";
 import { QuantityStepper } from "./QuantityStepper";
 
@@ -163,7 +164,7 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
       <div className="grid gap-8 rounded-xl border border-line bg-surface p-5 shadow-card md:grid-cols-2 md:p-8">
         <div data-testid="product-image" className="flex min-h-72 items-center justify-center rounded-lg bg-surface-2 p-5">
           {pokemon?.pokemon.spriteUrl ? (
-            <SpriteImage src={pokemon.pokemon.spriteUrl} size={288} />
+            <SpriteImage src={pokemonArtworkUrl(pokemon.pokemon.spriteUrl)} size={288} />
           ) : item?.spriteUrl ? (
             <SpriteImage src={item.spriteUrl} size={288} />
           ) : (

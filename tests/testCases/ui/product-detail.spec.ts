@@ -1,6 +1,13 @@
 import { test, expect } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
 
+test('catalog cards show Pokémon official artwork', async ({ page }) => {
+  await page.goto('/');
+  const card = page.getByTestId('pokemon-card-1');
+  await expect(card).toBeVisible();
+  await expect(card.locator('img')).toHaveAttribute('src', /official-artwork\/1\.png/);
+});
+
 test('Pokémon detail combines shop data with optional Pokédex information', async ({ page }) => {
   await page.route('https://pokeapi.co/**', (route) =>
     route.fulfill({

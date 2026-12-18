@@ -31,7 +31,7 @@ Status ของระดับ: `ACTIVE`, `PENDING_REVIEW`, `REJECTED` — เ�
 | `1` | Pokémon ทุกตัว และ item ทั่วไปทั้งหมด (เช่น Poké Ball, Potion, Ultra/Great Ball, Hyper/Super Potion, Revive, Ether, Elixir) | level 1 ขึ้นไป |
 | `2` | item ระดับ Master เช่น Master Ball, Full Restore, Max Potion, Max Revive, Revival Herb, Max Ether/Elixir, PP Max, Sacred Ash | level 2 |
 
-เดิม (ก่อนปรับ tier) Pokémon และ item ทั่วไปต้องการระดับ 0, item บางกลุ่มต้องการระดับ 1 และกลุ่ม Master ต้องการระดับ 2. การปรับคือ Liquibase changeset `006-kyc-catalog-levels` (`database/seed/013_kyc_catalog_levels.sql`): ทุก listing ที่ต้องการระดับ 0 หรือ 1 ถูกยกเป็น 1, ระดับ 2 คงเดิม. ค่านี้เป็นข้อมูลของ PokéMart และแก้เป็นราย listing ได้ (คอลัมน์ยังรับ 0–2)
+เดิม (ก่อนปรับ tier) Pokémon และ item ทั่วไปต้องการระดับ 0, item บางกลุ่มต้องการระดับ 1 และกลุ่ม Master ต้องการระดับ 2. การปรับคือ Liquibase changeset `002-seed-reference-data` (`database/seed/013_kyc_catalog_levels.sql`): ทุก listing ที่ต้องการระดับ 0 หรือ 1 ถูกยกเป็น 1, ระดับ 2 คงเดิม. ค่านี้เป็นข้อมูลของ PokéMart และแก้เป็นราย listing ได้ (คอลัมน์ยังรับ 0–2)
 
 ## 4. Service contract (KYC API)
 
@@ -47,7 +47,7 @@ Base path `/kyc/v1`. Contract เต็มอยู่ใน [`kyc-openapi.yaml`
 | `DELETE` | `/__test/faults` | Test-only: ล้าง fault และ reset ข้อมูลเป็นค่าตั้งต้น |
 
 - Auth: `Authorization: Bearer <KYC_API_KEY>` (ค่า lab, ไม่ใช่ความลับจริง) ขาด/ผิด → `401`
-- ข้อมูลเก็บใน memory และ seed ตอนเริ่ม: `lab-user-001` เป็น level 1 / `ACTIVE` (บัญชีหลักที่ซื้อของได้) และ `lab-empty-user-001` เป็น level 0 / `ACTIVE`; บัญชี `lab-kyc-*` ไม่ถูก seed (อ่านเป็น level 0 / `ACTIVE` จนกว่า test จะตั้งค่า, §11). Restart service = reset. Test setup ควรตั้งระดับผ่าน `/__test/users/{userId}` ก่อนทุก test ที่ต้องใช้ และเรียก `DELETE /__test/faults` หลังจบ
+- ข้อมูลเก็บใน memory และ seed ตอนเริ่ม: `lab-user-001` เป็น level 1 / `ACTIVE` (บัญชีหลักที่ซื้อของได้) และ `lab-empty-user-001` เป็น level 0 / `ACTIVE`; บัญชี back office `lab-admin-001` และ `lab-marketing-001` เป็น level 2 / `ACTIVE` (ซื้อได้ทุกระดับ ไม่เจอ popup ชวนยืนยันตัวตน); บัญชี `lab-kyc-*` ไม่ถูก seed (อ่านเป็น level 0 / `ACTIVE` จนกว่า test จะตั้งค่า, §11). Restart service = reset. Test setup ควรตั้งระดับผ่าน `/__test/users/{userId}` ก่อนทุก test ที่ต้องใช้ และเรียก `DELETE /__test/faults` หลังจบ
 - `timeout` fault หน่วงคำตอบ `KYC_TIMEOUT_HOLD_MS` (ค่าเริ่มต้น 6000 ms) ซึ่งนานกว่า timeout ของ PokéMart (2000 ms)
 
 ## 5. How PokéMart API uses it

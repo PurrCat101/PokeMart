@@ -130,6 +130,8 @@
 
 ## FE ผู้ดูแลแบบเรียบง่าย
 
+> สถานะ: ช่อง Include/Exclude เป็น multi-select ที่พิมพ์ค้นหาได้ (ใช้ `GET /api/admin/catalog-options`) หน้า `/admin/promotions`, `/admin/coupon-runs` และ `/admin/claims` มีแล้วในเว็บเดิม (แยกจาก Settings) ใช้ API เท่าที่ backend มี คือ promotion โหมด AUTO/CODE/TIER และ coupon runs ส่วน `/admin/coupon-plans` และ `/admin/membership` ตามตารางด้านล่างยังไม่ได้ทำ
+
 เพิ่มเมนู /admin/claims เฉพาะ ADMIN สำหรับตรวจการปฏิเสธรับ พิจารณาคืนเต็มจำนวน คืนบางส่วน หรือปฏิเสธเคลม ตาม [สเปก 20](20-receipt-claims-refunds.md) แยกจากการตลาดและการแจกคูปอง
 
 | หน้า | งานหลัก |

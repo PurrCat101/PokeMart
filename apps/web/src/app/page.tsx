@@ -186,7 +186,6 @@ export default function CatalogPage() {
         <ErrorPage
           title="Catalog unavailable"
           message={catalogError.message}
-          reference={catalogError.reference}
           onRetry={fetchFullCatalog}
           retryTestId="catalog-retry"
           testId="catalog-service-error"

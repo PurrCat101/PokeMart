@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { APIRequestContext } from '@playwright/test';
-import { expect, test } from '../../support/fixtures/apiFixtures';
+import { expect, test } from '../../support/fixtures/notificationFixtures';
 import { testConfig } from '../../index';
-import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
-import { NotificationProviderService } from '../../support/services/notificationProvider';
 import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/checkoutBag';
 import * as lab from '../../support/utils/notificationLab';
 
@@ -17,26 +14,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
   // Several scenarios wait out the 10-second TTL or a broker restart, so they need more than the project's 15 seconds.
   test.setTimeout(120_000);
 
-  let database: MySQLConnection;
-  let providerContext: APIRequestContext;
-  let provider: NotificationProviderService;
-
-  test.beforeEach(async ({ playwright }) => {
-    database = new MySQLConnection();
-    providerContext = await playwright.request.newContext({ baseURL: testConfig.notificationProviderBaseUrl });
-    provider = new NotificationProviderService(providerContext);
-    await provider.reset();
-    // Earlier suites may still have events on the way. Let them finish before this test starts counting.
-    await lab.waitUntilQuiet(database, provider);
-  });
-
-  test.afterEach(async () => {
-    await provider.setMode('success');
-    await providerContext.dispose();
-    await database.close();
-  });
-
-  test('NOI-001 a checkout gives one inbox entry and one provider send', async ({ bffRequest, testEnvironment }) => {
+  test('NOI-001 a checkout gives one inbox entry and one provider send', async ({ bffRequest, testEnvironment, database, provider }) => {
     const bag = await openBag(testEnvironment);
     try {
       const checkoutId = newCheckoutId(bag);
@@ -57,7 +35,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-002 an ambiguous timeout does not make the user get it twice', async ({ bffRequest, testEnvironment }) => {
+  test('NOI-002 an ambiguous timeout does not make the user get it twice', async ({ bffRequest, testEnvironment, database, provider }) => {
     await provider.setMode('ambiguous-timeout');
     const bag = await openBag(testEnvironment);
     try {
@@ -78,7 +56,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-003 the same event delivered twice gives one inbox entry', async () => {
+  test('NOI-003 the same event delivered twice gives one inbox entry', async ({ database, provider }) => {
     const envelope = lab.makeEnvelope('order.placed', lab.newOrderData());
     await lab.publish(envelope);
     await lab.publish(envelope);
@@ -88,7 +66,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     expect(await provider.acceptedFor(envelope.eventId)).toBe(1);
   });
 
-  test('NOI-004 a consumer killed while sending loses nothing', async ({ bffRequest, testEnvironment }) => {
+  test('NOI-004 a consumer killed while sending loses nothing', async ({ bffRequest, testEnvironment, database, provider }) => {
     await provider.setMode('down');
     const bag = await openBag(testEnvironment);
     try {
@@ -114,7 +92,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-005 a backlog drains at the configured rate, not all at once', async () => {
+  test('NOI-005 a backlog drains at the configured rate, not all at once', async ({ provider }) => {
     // 12 events, not the 50 in the spec: at 5 per second, 50 events take 10 seconds to drain, which is the whole lab TTL.
     // Twelve still show the rate clearly (naive sends all twelve at once) and finish well inside the TTL.
     await provider.setMode('down');
@@ -132,7 +110,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     expect(stats.peakPerSecond, 'no more than the configured 5 messages in any one second').toBeLessThanOrEqual(5);
   });
 
-  test('NOI-006 an event past its TTL is kept in the inbox but not sent to the provider', async () => {
+  test('NOI-006 an event past its TTL is kept in the inbox but not sent to the provider', async ({ database, provider }) => {
     await provider.setMode('down');
     const occurredAt = new Date();
     const envelope = lab.makeEnvelope('order.placed', lab.newOrderData(), occurredAt);
@@ -148,7 +126,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     expect(await lab.inboxRowCount(database, envelope.eventId)).toBe(1);
   });
 
-  test('NOI-007 several shipment events for one purchase are sent once, with the latest status', async () => {
+  test('NOI-007 several shipment events for one purchase are sent once, with the latest status', async ({ database, provider }) => {
     await provider.setMode('down');
     const purchaseId = randomUUID();
     const base = Date.now();
@@ -171,7 +149,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     expect(sentForPurchase, 'only the latest shipment event reaches the provider').toEqual([events[2].eventId]);
   });
 
-  test('NOI-008 a poison message goes to the dead-letter queue and the next event is still delivered', async () => {
+  test('NOI-008 a poison message goes to the dead-letter queue and the next event is still delivered', async ({ database, provider }) => {
     const dlqBefore = await lab.queueMessages(lab.DLQ);
     await lab.publishRaw('order.placed', 'this is not an event envelope');
     const valid = lab.makeEnvelope('order.placed', lab.newOrderData());
@@ -191,7 +169,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-009 a checkout succeeds while RabbitMQ is down, and the notification arrives after it returns', async ({ bffRequest, testEnvironment }) => {
+  test('NOI-009 a checkout succeeds while RabbitMQ is down, and the notification arrives after it returns', async ({ bffRequest, testEnvironment, database, provider }) => {
     const bag = await openBag(testEnvironment);
     try {
       let eventId = '';
@@ -214,7 +192,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-011 the shipments of one checkout show as one inbox entry with their count, and reading it reads the group', async ({ bffRequest }) => {
+  test('NOI-011 the shipments of one checkout show as one inbox entry with their count, and reading it reads the group', async ({ bffRequest, database }) => {
     const checkoutId = randomUUID();
     const envelopes = [0, 1, 2].map((index) => {
       const purchaseId = randomUUID();

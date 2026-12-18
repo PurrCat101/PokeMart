@@ -115,7 +115,7 @@ npm run dev
 |---|---|---|
 | `lab-user-001@example.test` | `PokeMartLab!2026` | ทดลองเว็บและ API (KYC level 1) |
 
-มีบัญชี `lab-kyc-<key>@example.test` ให้ 1 บัญชีต่อ 1 test case KYC (password เดียวกัน) ดูรายการและ level/status ที่ [tests/support/data/kycUsers.ts](tests/support/data/kycUsers.ts) เป็นข้อมูลสาธิตสำหรับ local เท่านั้น
+มีบัญชี `lab-kyc-<key>@example.test` ให้ 1 บัญชีต่อ 1 test case KYC (password เดียวกัน) ดูรายการและ level/status ที่ [tests/support/data/kycUsers.ts](tests/support/data/kycUsers.ts) เป็นข้อมูลสาธิตสำหรับ local เท่านั้น รายการบัญชีทั้งหมดอยู่ที่ [docs/test-users.md](docs/test-users.md) (รวมบัญชี Back Office `lab-marketing-001` และ `lab-admin-001` สำหรับตั้งค่าคูปองที่ `/admin/promotions`)
 
 ลอง login (PowerShell):
 
@@ -185,6 +185,7 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make fresh` | **ลบข้อมูล local ทั้งหมด** แล้วเริ่มใหม่ |
 | `make db-reset` | **ลบฐานข้อมูล** แล้วสร้างใหม่ด้วย Liquibase |
 | `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
+| `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมจากการซื้อและการรัน test) |
 | `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
 | `make help` | แสดงทุก target |
 
