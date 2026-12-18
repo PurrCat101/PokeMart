@@ -59,7 +59,7 @@ export function ItemCard({ item, onAddToCart,  inCartQuantity = 0, eager = false
         <div>
           <div className="flex items-start justify-between gap-3">
             <h3 data-testid={`item-name-${item.id}`} className="text-base font-semibold capitalize leading-snug">
-                <Link href={`/items/${item.id}`} className="hover:underline">{displayName}</Link>
+                <Link data-testid={`item-name-link-${item.id}`} href={`/items/${item.id}`} className="hover:underline">{displayName}</Link>
             </h3>
             <span data-testid={`item-price-${item.id}`} className="shrink-0 font-mono text-base font-semibold tabular-nums">
               {money(item.price)}
@@ -84,7 +84,7 @@ export function ItemCard({ item, onAddToCart,  inCartQuantity = 0, eager = false
             data-testid={`item-add-to-cart-${item.id}`}>
             {bagIsFull ? (item.stock ? "Max in cart" : "Out of stock") : justAdded ? <><CheckIcon className="h-4 w-4" />Added to cart</> : "Add to cart"}
           </Button>
-          <Link className="block py-2 text-center text-sm font-semibold hover:underline" href={`/items/${item.id}`}>View details</Link>
+          <Link data-testid={`item-details-${item.id}`} className="block py-2 text-center text-sm font-semibold hover:underline" href={`/items/${item.id}`}>View details</Link>
         </div>
       </div>
     </article>

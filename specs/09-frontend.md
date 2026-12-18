@@ -45,7 +45,7 @@ Open a name or View details to visit /pokemon/[id] or /items/[id]. The public sh
 
 Basic verification is a shared purchase requirement. Omit it from catalog cards. Highlight advanced restrictions only for available items when access is unconfirmed. On detail pages show the next action for guests and underverified accounts, a review message for pending accounts and no prompt for eligible shoppers or sold out products.
 
-Only a loaded Pok?mon requests Pok?API measurements, abilities, base stats and English species text without credentials. Optional information can fail independently. The quantity limit is the smaller of stock and 99, less units already in the cart. Reload shop data after purchase. Stock is not reserved until checkout commits.
+Only a loaded Pokémon requests PokéAPI measurements, abilities, base stats and English species text without credentials. Optional information can fail independently. The quantity limit is the smaller of stock and 99, less units already in the cart. Reload shop data after purchase. Stock is not reserved until checkout commits.
 
 Catalog browsing is public. Wallet, inventory, and purchase operations require authentication. The API remains the source of truth for balances, stock, authorization, purchase results, and delivery status; frontend validation is for user experience only.
 
@@ -154,6 +154,18 @@ await page.getByTestId(`pokemon-add-to-cart-${pokemonId}`).click();
 
 Known IDs should always use `page.getByTestId('pokemon-card-25')` directly. Do not use positional selectors such as `nth(0)` for a specific business entity.
 
+### Product detail locator examples
+
+Use the numeric shop ID for catalog links and Buy now. On the detail page each field has a single target. Repeated types, abilities and stats use their original API slug, for example `special-attack`. Check visibility only when the state applies. Missing products, including invalid IDs, share the same back link and missing state. Only a recoverable shop error offers retry.
+
+| Intent | Playwright locator |
+|---|---|
+| Open a Pokémon by name | `page.getByTestId('pokemon-name-link-25')` |
+| Open an item from View details | `page.getByTestId('item-details-17')` |
+| Increase the selected quantity | `page.getByTestId('product-quantity-increase')` |
+| Read a specific base stat | `page.getByTestId('pokedex-stat-special-attack')` |
+| Retry a failed shop request | `page.getByTestId('product-retry')` |
+
 ### Current selector inventory
 
 | Area | Selector IDs |
@@ -162,7 +174,12 @@ Known IDs should always use `page.getByTestId('pokemon-card-25')` directly. Do n
 | Navigation and cart entry | `nav-catalog`, `nav-orders`, `nav-catalog-mobile`, `nav-orders-mobile`, `open-cart`, `sign-in`, `sign-out` |
 | Catalog controls and states | `catalog-kind-pokemon`, `catalog-kind-items`, `catalog-search`, `catalog-search-submit`, `catalog-in-stock-filter`, `catalog-sort`, `catalog-refresh`, `catalog-retry`, `catalog-service-error`, `catalog-type` (Pokémon type `<select>`, value = type or `all`), `catalog-item-category` (item category `<select>`, value = category slug or `all`), `catalog-results-summary`, `catalog-clear-filters`, `catalog-loading`, `catalog-empty`, `catalog-grid`, `catalog-pagination`, `catalog-page-previous`, `catalog-page-next`, `catalog-page-{number}` |
 | Catalog item | `pokemon-card-{pokemonId}`, `pokemon-name-{pokemonId}`, `pokemon-price-{pokemonId}`, `pokemon-stock-{pokemonId}`, `pokemon-add-to-cart-{pokemonId}` |
-| Product detail | `product-detail`, `product-stock`, `product-quantity`, `product-add`, `pokemon-buy-now-{pokemonId}`, `item-buy-now-{itemId}`  |
+| Catalog links | `pokemon-name-link-{pokemonId}`, `pokemon-details-{pokemonId}`, `item-name-link-{itemId}`, `item-details-{itemId}` |
+| Product identity | `product-detail`, `product-image`, `product-name`, `product-price`, `product-stock`, `product-number` (Pokémon), `product-type-{slug}`, `product-category` (item) |
+| Product actions | `product-back`, `product-quantity`, `product-quantity-decrease`, `product-quantity-increase`, `product-add`, `product-in-cart`, `pokemon-buy-now-{pokemonId}`, `item-buy-now-{itemId}` |
+| Product eligibility | `product-verification`, `product-sign-in`, `product-verify` |
+| Product states | `product-loading`, `product-not-found`, `product-error`, `product-retry` |
+| Pokédex | `product-pokedex`, `pokedex-loading`, `pokedex-error`, `pokedex-description`, `pokedex-height`, `pokedex-weight`, `pokedex-ability-{slug}`, `pokedex-stat-{slug}` |
 | Item catalog item | `item-card-{itemId}`, `item-name-{itemId}`, `item-price-{itemId}`, `item-stock-{itemId}`, `item-kyc-{itemId}`, `item-add-to-cart-{itemId}` |
 | Sign in | `login-dialog`, `login-email`, `login-password`, `login-submit`, `login-error`, `login-close` |
 | Verification | `kyc-prompt-dialog`, `kyc-prompt-verify`, `kyc-prompt-later`, `kyc-prompt-close`; form: `kyc-view`, `kyc-form`, `kyc-fullName`, `kyc-nationalId`, `kyc-dateOfBirth`, `kyc-phone`, `kyc-address`, `kyc-consent`, `kyc-submit`, `kyc-cancel`, `kyc-back`, `kyc-form-error`, per-field errors `kyc-{field}-error`; banners: `kyc-banner-pending`, `kyc-banner-rejected`, `kyc-banner-retry` |

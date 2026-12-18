@@ -34,7 +34,7 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
   const [product, setProduct] = useState<CatalogItem | ItemCatalogItem>();
   const [species, setSpecies] = useState<Species>();
   const [wanted, setQuantity] = useState(1);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"missing" | "unavailable">();
   const [speciesError, setSpeciesError] = useState(false);
   useEffect(() => {
     let live = true;
@@ -48,8 +48,8 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
         if (live)
           setError(
             e instanceof ApiError && e.status === 404
-              ? "Product not found"
-              : "Could not load product",
+              ? "missing"
+              : "unavailable",
           );
       });
     return () => {
@@ -120,20 +120,20 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
   if (error)
     return (
       <div className="mx-auto max-w-4xl p-6">
-        <Link href="/" className="underline">
+        <Link data-testid="product-back" href="/" className="underline">
           Back to catalog
         </Link>
-        <p role="alert" className="mt-6">
-          {error}
+        <p data-testid={error === "missing" ? "product-not-found" : "product-error"} role="alert" className="mt-6">
+          {error === "missing" ? "Product not found" : "Could not load product"}
         </p>
-        {error !== "Product not found" && (
-          <Button onClick={() => window.location.reload()}>Try again</Button>
+        {error !== "missing" && (
+          <Button data-testid="product-retry" onClick={() => window.location.reload()}>Try again</Button>
         )}
       </div>
     );
   if (!product)
     return (
-      <div className="mx-auto max-w-4xl space-y-4 p-6">
+      <div data-testid="product-loading" className="mx-auto max-w-4xl space-y-4 p-6">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-80 w-full" />
       </div>
@@ -157,11 +157,11 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
       className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8"
       data-testid="product-detail"
     >
-      <Link href="/" className="text-sm text-fg-muted underline">
+      <Link data-testid="product-back" href="/" className="text-sm text-fg-muted underline">
         ← Back to catalog
       </Link>
       <div className="grid gap-8 rounded-xl border border-line bg-surface p-5 shadow-card md:grid-cols-2 md:p-8">
-        <div className="flex min-h-72 items-center justify-center rounded-lg bg-surface-2 p-5">
+        <div data-testid="product-image" className="flex min-h-72 items-center justify-center rounded-lg bg-surface-2 p-5">
           {pokemon?.pokemon.spriteUrl ? (
             <SpriteImage src={pokemon.pokemon.spriteUrl} size={288} />
           ) : item?.spriteUrl ? (
@@ -171,18 +171,18 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
           )}
         </div>
         <section className="space-y-5">
-          <p className="font-mono text-sm text-fg-muted">
+          <p data-testid={pokemon ? "product-number" : "product-category"} className="font-mono text-sm text-fg-muted">
             {kind === "pokemon"
               ? `#${String(id).padStart(3, "0")}`
               : item?.category
                 ? titleCase(item.category)
                 : "Item"}
           </p>
-          <h1 className="text-3xl font-bold capitalize">{titleCase(name)}</h1>
+          <h1 data-testid="product-name" className="text-3xl font-bold capitalize">{titleCase(name)}</h1>
           {pokemon && (
             <div className="flex gap-2">
               {pokemon.pokemon.types.map((t) => (
-                <TypeBadge key={t} type={t} />
+                <span key={t} data-testid={`product-type-${t}`}><TypeBadge type={t} /></span>
               ))}
             </div>
           )}
@@ -195,14 +195,14 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
               {pending ? "Verification is under review. You can save this product in your cart." : (
                 <>
                   <p>{verificationTitle(level)} required to buy this product.</p>
-                  {!user ? <button className="mt-1 font-medium text-fg underline" onClick={openLogin}>Sign in to check eligibility</button>
-                    : kyc ? <button className="mt-1 font-medium text-fg underline" onClick={startVerification}>Verify your account</button>
+                  {!user ? <button data-testid="product-sign-in" className="mt-1 font-medium text-fg underline" onClick={openLogin}>Sign in to check eligibility</button>
+                    : kyc ? <button data-testid="product-verify" className="mt-1 font-medium text-fg underline" onClick={startVerification}>Verify your account</button>
                     : <p>Verification status is temporarily unavailable.</p>}
                 </>
               )}
             </div>
           ) : null}
-          {inCart > 0 && <p>{inCart} in cart</p>}
+          {inCart > 0 && <p data-testid="product-in-cart">{inCart} in cart</p>}
           {max > 0 && (
             <>
               <div className="flex items-center justify-between">
@@ -214,6 +214,8 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
                   name={name}
                   inputId="product-quantity"
                   inputTestId="product-quantity"
+                  decreaseTestId="product-quantity-decrease"
+                  increaseTestId="product-quantity-increase"
                 />
               </div>
               <div className="flex flex-wrap gap-3">
@@ -238,37 +240,34 @@ function Detail({ kind, id }: { kind: "pokemon" | "item"; id: number }) {
       </div>
       {kind === "pokemon" && (
         <section
+          data-testid="product-pokedex"
           className="space-y-4 rounded-xl border border-line bg-surface p-5"
           aria-label="Pokémon information"
         >
           <h2 className="text-xl font-semibold">Pokédex information</h2>
           {speciesError ? (
-            <p className="text-fg-muted">
+            <p data-testid="pokedex-error" className="text-fg-muted">
               PokéAPI information is temporarily unavailable.
             </p>
           ) : !species ? (
-            <Skeleton className="h-16 w-full" />
+            <div data-testid="pokedex-loading"><Skeleton className="h-16 w-full" /></div>
           ) : (
             <>
-              <p>{species.flavor || "Pokédex description unavailable."}</p>
+              <p data-testid="pokedex-description">{species.flavor || "Pokédex description unavailable."}</p>
               <p>
-                Height {species.height / 10} m · Weight {species.weight / 10} kg
+                Height <span data-testid="pokedex-height">{species.height / 10} m</span> · Weight <span data-testid="pokedex-weight">{species.weight / 10} kg</span>
               </p>
               <p>
                 Abilities{" "}
-                {species.abilities
-                  .map(
-                    (a) =>
-                      titleCase(a.ability.name) +
-                      (a.is_hidden ? " (hidden)" : ""),
-                  )
-                  .join(", ")}
+                {species.abilities.map((a, index) => (
+                  <span key={a.ability.name}>{index > 0 && ", "}<span data-testid={`pokedex-ability-${a.ability.name}`}>{titleCase(a.ability.name)}{a.is_hidden && " (hidden)"}</span></span>
+                ))}
               </p>
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {species.stats.map((s) => (
                   <div className="border-t border-line py-3" key={s.stat.name}>
                     <dt className="text-sm text-fg-muted">{titleCase(s.stat.name)}</dt>
-                    <dd className="font-mono text-lg font-semibold">{s.base_stat}</dd>
+                    <dd data-testid={`pokedex-stat-${s.stat.name}`} className="font-mono text-lg font-semibold">{s.base_stat}</dd>
                   </div>
                 ))}
               </dl>

@@ -63,7 +63,7 @@ export function PokemonCard({ item, onAddToCart,  inCartQuantity = 0, disabled =
         <div>
           <div className="flex items-start justify-between gap-3">
             <h3 data-testid={`pokemon-name-${pokemon.id}`} className="text-base font-semibold capitalize leading-snug">
-              <Link href={`/pokemon/${pokemon.id}`} className="hover:underline">{pokemon.name}</Link>
+              <Link data-testid={`pokemon-name-link-${pokemon.id}`} href={`/pokemon/${pokemon.id}`} className="hover:underline">{pokemon.name}</Link>
             </h3>
             <span data-testid={`pokemon-price-${pokemon.id}`} className="shrink-0 font-mono text-base font-semibold tabular-nums">
               {money(listing.price)}
@@ -89,7 +89,7 @@ export function PokemonCard({ item, onAddToCart,  inCartQuantity = 0, disabled =
             data-testid={`pokemon-add-to-cart-${pokemon.id}`}>
             {bagIsFull ? (listing.availableStock ? "Max in cart" : "Out of stock") : justAdded ? <><CheckIcon className="h-4 w-4" />Added to cart</> : "Add to cart"}
           </Button>
-          <Link className="block py-2 text-center text-sm font-semibold hover:underline" href={`/pokemon/${pokemon.id}`}>View details</Link>
+          <Link data-testid={`pokemon-details-${pokemon.id}`} className="block py-2 text-center text-sm font-semibold hover:underline" href={`/pokemon/${pokemon.id}`}>View details</Link>
         </div>
       </div>
     </article>

@@ -43,7 +43,7 @@ test('ITEM-UI-001 an item bought in the web UI appears in Orders with its delive
   await page.getByTestId('catalog-search-submit').click();
   await expect(page.getByTestId(`item-card-${kycCatalog.itemId}`)).toBeVisible();
   await expect(page.getByTestId(`item-card-${kycCatalog.itemId}`)).not.toContainText(/basic verification/i);
-  await page.getByTestId(`item-name-${kycCatalog.itemId}`).getByRole('link').click();
+  await page.getByTestId(`item-name-link-${kycCatalog.itemId}`).click();
   await expect(page.getByTestId('product-detail')).toBeVisible();
   await expect(page.getByTestId('product-verification')).toHaveCount(0);
   await page.getByTestId(`item-buy-now-${kycCatalog.itemId}`).click();
@@ -54,7 +54,7 @@ test('ITEM-UI-001 an item bought in the web UI appears in Orders with its delive
   await page.getByTestId('checkout-confirm').click();
   await expect(page.getByTestId('checkout-success')).toBeVisible();
 
-  const purchaseTestId = await page.locator('[data-testid^="checkout-purchase-"]').first().getAttribute('data-testid');
+  const purchaseTestId = await page.getByTestId(/^checkout-purchase-[a-f0-9-]{36}$/i).getAttribute('data-testid');
   const purchaseId = purchaseTestId?.replace(/^checkout-purchase-/, '');
   if (!purchaseId || purchaseId === purchaseTestId) throw new Error(`Unexpected checkout purchase test ID: ${purchaseTestId}`);
   await page.getByTestId('checkout-close').click();
