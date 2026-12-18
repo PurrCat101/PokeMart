@@ -23,6 +23,15 @@ test('wallet follows the same top-up after a lost response and reload', async ({
   await page.getByTestId('login-submit').click();
   await expect(page.getByTestId('wallet-menu-button')).toBeVisible();
   await page.goto('/wallet');
+  const history = page.getByTestId('wallet-history');
+  await expect(history.getByTestId('ledger-entries').getByRole('listitem').first()).toBeVisible();
+  await history.getByRole('combobox').selectOption('OPENING');
+  await history.getByRole('button', {name:'Filter'}).click();
+  await expect(history.getByRole('listitem')).toHaveCount(1);
+  await expect(history.getByRole('listitem')).toContainText('OPENING');
+  await expect(history.getByRole('listitem')).toContainText('••••');
+  await page.getByTestId('wallet-balance-toggle').click();
+  await expect(history.getByRole('listitem')).not.toContainText('••••');
   await page.getByTestId('topup-open').click();
   await page.getByTestId('card-number').fill('4242424242424242');
   await page.getByTestId('card-expiry').fill('12/' + String(new Date().getFullYear() + 2).slice(-2));

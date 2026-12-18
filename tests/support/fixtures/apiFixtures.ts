@@ -1,15 +1,20 @@
-import { APIRequestContext, expect, test as base } from '@playwright/test';
+import { APIRequestContext } from '@playwright/test';
+import { expect, test as base } from './databaseFixture';
 import { testConfig } from '../../index';
 import { newPurchaseId } from '../utils/purchaseId';
 import { MySQLConnection } from '../models/MySQL/MySQLConnection';
 import { resetRealTestState } from '../utils/resetRealTestState';
 
 import { ShippingMockService } from '../services/shippingMockService';
+import { ShippingWorker } from '../../../apps/pokemart-api/src/shipping-worker';
 
 type ApiFixtures = {
   realTestState: void;
+  wireMockJournal: void;
   bffRequest: APIRequestContext;
   shippingMock: ShippingMockService;
+  /** A shipping worker against a reset shipping mock in `success` mode. The mock is reset again afterwards. */
+  shippingWorker: ShippingWorker;
   testEnvironment: {
     userId: string;
     pokemonId: number;
@@ -35,6 +40,31 @@ export const test = base.extend<ApiFixtures>({
       await database.close();
     }
   }, { auto: true }],
+  // Every WireMock test starts with an empty request journal, so a test only sees its own calls.
+  wireMockJournal: [async ({ bffRequest }, use, testInfo) => {
+    if (testInfo.project.name === 'wiremock') {
+      const response = await bffRequest.delete('/__admin/requests');
+      expect(response.ok()).toBeTruthy();
+    }
+    await use();
+  }, { auto: true }],
+  shippingWorker: async ({ shippingMock }, use) => {
+    await shippingMock.reset();
+    await shippingMock.setMode('success');
+    const worker = new ShippingWorker({
+      shippingBaseUrl: 'http://localhost:4002',
+      requestTimeoutMs: 1000,
+      maxAttempts: 3,
+      batchSize: 10,
+      backoffBaseMs: 50,
+      backoffMaxMs: 200,
+    });
+    try { await use(worker); }
+    finally {
+      await worker.close();
+      await shippingMock.reset();
+    }
+  },
   shippingMock: async ({ playwright }, use) => {
     const context = await playwright.request.newContext({
       baseURL: testConfig.shippingMockBaseUrl,

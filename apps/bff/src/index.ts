@@ -14,7 +14,7 @@ const serviceName = 'bff';
 installLogShipper(serviceName);
 const validRequestId = /^[A-Za-z0-9_-]{1,64}$/;
 const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const knownCodes = new Set(['VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
+const knownCodes = new Set(['CHECKOUT_NOT_FOUND','QUOTE_CHANGED','QUOTE_REQUIRED','COUPON_NOT_BETTER','COUPON_UNAVAILABLE','CLAIM_WINDOW_CLOSED','ADMIN_FORBIDDEN','VERSION_CONFLICT','VERSION_REQUIRED','REQUEST_CONFLICT','CLAIM_NOT_FOUND','INVALID_CLAIM_DECISION','RECEIPT_STATE_CONFLICT','WALLET_ENTRY_NOT_FOUND', 'VALIDATION_ERROR', 'UNKNOWN_QUERY_PARAMETER', 'INVALID_JSON', 'UNSUPPORTED_MEDIA_TYPE', 'UNAUTHORIZED', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN', 'POKEMON_NOT_FOUND', 'USER_NOT_FOUND', 'PURCHASE_NOT_FOUND', 'POKEMON_NOT_FOR_SALE', 'ITEM_NOT_FOUND', 'ITEM_NOT_FOR_SALE', 'INSUFFICIENT_STOCK', 'INSUFFICIENT_FUNDS', 'PURCHASE_DUPLICATE', 'KYC_LEVEL_REQUIRED', 'KYC_PENDING_REVIEW', 'CHECKOUT_ID_CONFLICT', 'KYC_ALREADY_PENDING', 'KYC_ALREADY_VERIFIED', 'TOP_UP_DUPLICATE', 'TOP_UP_NOT_FOUND', 'PAYMENT_FAILED', 'NOTIFICATION_NOT_FOUND', 'PAYMENT_METHOD_INVALID', 'PAYMENT_METHOD_REJECTED', 'PAYMENT_METHOD_REQUIRED', 'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_METHOD_EXPIRED']);
 const swaggerOrigins = new Set(['http://localhost:8081', 'http://127.0.0.1:8081']);
 
 function log(fields: Record<string, unknown>) { console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: serviceName, environment: process.env.NODE_ENV ?? 'development', ...fields })); }
@@ -31,7 +31,7 @@ function mapPokemon(value: unknown) {
   }
   return {
     pokemon: { id: pokemon.id, name: pokemon.name, types: pokemon.types, spriteUrl: pokemon.spriteUrl },
-    listing: { price: pokemon.price, availableStock: pokemon.stock },
+    listing: { price: pokemon.price, availableStock: pokemon.stock, ...(typeof pokemon.requiredKycLevel==='number'?{requiredKycLevel:pokemon.requiredKycLevel}:{}) },
   };
 }
 function mapCatalog(value: unknown) {
@@ -201,7 +201,7 @@ function mapPurchase(value: unknown) {
     kind: isPokemon ? 'POKEMON' : 'ITEM',
     ...(isPokemon ? { pokemon: { id: purchase.pokemonId, name: purchase.pokemonName } } : { item: { id: purchase.itemId, name: purchase.itemName } }),
     quantity: purchase.quantity,
-    pricing: { unitPrice: purchase.unitPrice, totalPrice: purchase.totalPrice },
+    pricing: { ...(purchase.discountAmount?{discountAmount:purchase.discountAmount,netAmount:purchase.netAmount}:{}),unitPrice: purchase.unitPrice, totalPrice: purchase.totalPrice },
     createdAt: purchase.createdAt,
     ...(typeof purchase.checkoutId === 'string' ? { checkoutId: purchase.checkoutId } : {}),
   };
@@ -292,7 +292,7 @@ function positivePathId(value: string) {
 function validatePurchase(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'must be an object' }]);
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((field) => field !== 'purchaseId' && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
+  if (Object.keys(value).some((field) => !['purchaseId','quoteId','couponCode'].includes(field) && field !== 'pokemonId' && field !== 'itemId' && field !== 'quantity')) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'contains unknown fields' }]);
   if (typeof value.purchaseId !== 'string' || !validUuid.test(value.purchaseId)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'purchaseId', message: 'must be a UUID' }]);
   if (value.pokemonId !== undefined && value.itemId !== undefined) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'body', message: 'provide either pokemonId or itemId, not both' }]);
   // Exactly one product id; with neither, report the Pokémon field (the original contract).
@@ -307,7 +307,7 @@ function validateCheckout(body: unknown) {
   const invalid = (field: string, message: string) => new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field, message }]);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('body', 'must be an object');
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((field) => field !== 'checkoutId' && field !== 'lines')) throw invalid('body', 'contains unknown fields');
+  if (Object.keys(value).some((field) => !['checkoutId','quoteId','couponCode'].includes(field) && field !== 'lines')) throw invalid('body', 'contains unknown fields');
   if (typeof value.checkoutId !== 'string' || !validUuid.test(value.checkoutId)) throw invalid('checkoutId', 'must be a UUID');
   if (!Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > MAX_CHECKOUT_LINES) throw invalid('lines', `must be an array of 1 to ${MAX_CHECKOUT_LINES} lines`);
   value.lines.forEach((line, index) => {
@@ -325,7 +325,7 @@ function validateCheckout(body: unknown) {
 function mapCheckout(value: unknown) {
   const checkout = asRecord(value);
   if (typeof checkout.checkoutId !== 'string' || !Array.isArray(checkout.purchases)) throw new AppError(503, 'DEPENDENCY_UNAVAILABLE', 'PokéMart API returned an invalid checkout');
-  return { checkoutId: checkout.checkoutId, purchases: checkout.purchases.map(mapPurchase) };
+  return { ...(checkout.summary?{summary:checkout.summary}:{}),checkoutId: checkout.checkoutId, purchases: checkout.purchases.map(mapPurchase) };
 }
 async function callUpstream(req: Request, path: string, method = 'GET', body?: unknown): Promise<globalThis.Response> {
   const timeout = method === 'GET' ? 3000 : 5000;
@@ -334,7 +334,9 @@ async function callUpstream(req: Request, path: string, method = 'GET', body?: u
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeout); const started = Date.now();
     try {
-      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fetch(`${upstreamBase}${path}`, { method, signal: controller.signal, headers: { 'X-Request-Id': resRequestId(req),
+        ...(req.header('if-match')?{'If-Match':req.header('if-match')!}:{}),
+        ...(req.header('idempotency-key')?{'Idempotency-Key':req.header('idempotency-key')!}:{}), ...(req.header('authorization') ? { Authorization: req.header('authorization') as string } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       observeUpstream(response.status, (Date.now() - started) / 1000);
       log({ severity: 'info', requestId: resRequestId(req), upstreamStatus: response.status, upstreamDurationMs: Date.now() - started }); clearTimeout(timer); return response;
     } catch (error) { clearTimeout(timer); failure = error; countUpstreamFailure(); }
@@ -376,7 +378,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Request-Id, If-Match, Idempotency-Key');
     res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Location, Idempotent-Replayed');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -447,7 +449,14 @@ app.get('/api/pokemon', async (req, res, next) => { try { const { limit, offset 
 app.get('/api/items', async (req, res, next) => { try { const { limit, offset } = pageParams(req, ['q', 'category', 'inStock']); const filters = new URLSearchParams(); for (const field of ['q', 'category', 'inStock']) if (typeof req.query[field] === 'string') filters.set(field, req.query[field] as string); await relay(req, res, `/pokemart/v1/catalog/items?limit=${limit}&offset=${offset}${filters.size ? `&${filters}` : ''}`, 'GET', undefined, mapItemPage); } catch (error) { next(error); } });
 app.get('/api/item-categories', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/catalog/item-categories', 'GET', undefined, mapItemCategories); } catch (error) { next(error); } });
 app.get('/api/items/inventory', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/items/inventory', 'GET', undefined, mapItemInventory); } catch (error) { next(error); } });
+app.get('/api/items/:id', async (req,res)=>{
+  positivePathId(req.params.id);
+  await relay(req,res,'/pokemart/v1/catalog/items/'+req.params.id,'GET',undefined,mapItem);
+});
 app.get('/api/pokemon/:id', async (req, res, next) => { try { positivePathId(req.params.id); await relay(req, res, `/pokemart/v1/catalog/pokemon/${req.params.id}`, 'GET', undefined, mapPokemon); } catch (error) { next(error); } });
+app.get(['/api/wallet/transactions','/api/wallet/transactions/:id'], async (req,res) => {
+  await relay(req,res,'/pokemart/v1'+req.originalUrl.slice(4));
+});
 app.get('/api/wallet', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/wallet', 'GET', undefined, mapWallet); } catch (error) { next(error); } });
 app.get('/api/kyc/status', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/kyc/status', 'GET', undefined, mapKyc); } catch (error) { next(error); } });
 app.post('/api/kyc/submissions', async (req, res, next) => { try { validateKycSubmission(req.body); await relay(req, res, '/pokemart/v1/kyc/submissions', 'POST', req.body, mapKyc); } catch (error) { next(error); } });
@@ -466,6 +475,31 @@ app.post('/api/notifications/read-all', async (req, res, next) => { try { await 
 app.post('/api/notifications/:id/read', async (req, res, next) => { try { if (!validUuid.test(req.params.id)) throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [{ field: 'id', message: 'must be a UUID' }]); await relay(req, res, `/pokemart/v1/notifications/${req.params.id}/read`, 'POST'); } catch (error) { next(error); } });
 app.post('/api/purchases', async (req, res, next) => { try { validatePurchase(req.body); await relay(req, res, '/pokemart/v1/purchases', 'POST', req.body, mapPurchase); } catch (error) { next(error); } });
 app.post('/api/checkouts', async (req, res, next) => { try { validateCheckout(req.body); await relay(req, res, '/pokemart/v1/checkouts', 'POST', req.body, mapCheckout); } catch (error) { next(error); } });
+app.get('/api/checkouts/:id',async(req,res)=>relay(req,res,'/pokemart/v1/checkouts/'+encodeURIComponent(String(req.params.id)),'GET',undefined,mapCheckout));
+app.all([
+  '/api/admin/coupon-runs','/api/admin/coupon-runs/:id/retry','/api/admin/catalog-options','/api/admin/promotions/:id/preview',
+  '/api/checkout-quotes','/api/promotions','/api/me/coupons','/api/admin/promotions','/api/admin/promotions/:id/publish','/api/admin/promotions/:id/pause','/api/admin/promotions/:id/resume','/api/admin/promotions/:id/edit',
+  '/api/membership',
+  '/api/loyalty/transactions',
+  '/api/admin/membership-policies',
+  '/api/purchases/:id/receipt',
+  '/api/purchases/:id/accept',
+  '/api/purchases/:id/claims',
+  '/api/me/claims',
+  '/api/me/claims/:id',
+  '/api/admin/claims',
+  '/api/admin/claims/:id',
+  '/api/me/claims/:id/responses',
+  '/api/admin/claims/:id/review',
+  '/api/admin/claims/:id/request-info',
+  '/api/admin/claims/:id/decision',
+  '/api/admin/audit-log'
+], async(req,res,next)=>{
+  if(!['GET','POST'].includes(req.method))return next();
+  if(req.method==='POST'&&!req.is('application/json'))throw new AppError(415,'UNSUPPORTED_MEDIA_TYPE','Expected JSON');
+  await relay(req,res,'/pokemart/v1'+req.originalUrl.slice(4),req.method,req.method==='GET'?undefined:req.body);
+});
+
 app.use((error: any, req: Request, res: ExpressResponse, _next: NextFunction) => {
   const appError = error instanceof AppError ? error : error?.type === 'entity.parse.failed' ? new AppError(400, 'INVALID_JSON', 'Malformed JSON request body') : new AppError(500, 'INTERNAL_ERROR', 'An unexpected error occurred');
   if (!(error instanceof AppError) && error?.type !== 'entity.parse.failed') log({ severity: 'error', requestId: resRequestId(req), message: error?.message });

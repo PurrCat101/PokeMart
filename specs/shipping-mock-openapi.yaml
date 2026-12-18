@@ -115,7 +115,7 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED]
+                  enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED, REFUSED]
       responses:
         '200':
           description: Provider delivery status updated
@@ -148,7 +148,7 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED]
+                  enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED, REFUSED]
       responses:
         '200':
           description: Provider delivery status updated
@@ -194,6 +194,6 @@ components:
           format: uuid
         status:
           type: string
-          enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED]
+          enum: [LABEL_CREATED, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED, REFUSED]
         trackingNumber:
           type: string

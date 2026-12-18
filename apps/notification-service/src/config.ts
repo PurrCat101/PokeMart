@@ -1,7 +1,7 @@
 // Every knob the lab turns is an environment variable. Defaults are the values in specs/13-notifications.md, section 13.
 
 export type Mode = 'naive' | 'hardened';
-export const EVENT_TYPES = ['order.placed', 'shipment.label_created', 'shipment.delivered', 'shipment.failed', 'topup.completed', 'topup.failed'] as const;
+export const EVENT_TYPES = ['receipt.awaiting_confirmation', 'claim.opened', 'claim.needs_info', 'claim.resolved', 'order.placed', 'shipment.label_created', 'shipment.delivered', 'shipment.failed', 'topup.completed', 'topup.failed'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 const TTL_ENV: Record<EventType, string> = {
@@ -10,6 +10,10 @@ const TTL_ENV: Record<EventType, string> = {
   'shipment.delivered': 'NOTIFY_TTL_SHIPMENT_DELIVERED_SECONDS',
   'shipment.failed': 'NOTIFY_TTL_SHIPMENT_FAILED_SECONDS',
   'topup.completed': 'NOTIFY_TTL_TOPUP_COMPLETED_SECONDS',
+  'receipt.awaiting_confirmation': 'NOTIFY_TTL_RECEIPT_AWAITING_CONFIRMATION_SECONDS',
+  'claim.opened': 'NOTIFY_TTL_CLAIM_OPENED_SECONDS',
+  'claim.needs_info': 'NOTIFY_TTL_CLAIM_NEEDS_INFO_SECONDS',
+  'claim.resolved': 'NOTIFY_TTL_CLAIM_RESOLVED_SECONDS',
   'topup.failed': 'NOTIFY_TTL_TOPUP_FAILED_SECONDS',
 };
 const TTL_DEFAULT_SECONDS: Record<EventType, number> = {
@@ -18,6 +22,10 @@ const TTL_DEFAULT_SECONDS: Record<EventType, number> = {
   'shipment.delivered': 72 * 3600,
   'shipment.failed': 72 * 3600,
   'topup.completed': 24 * 3600,
+  'receipt.awaiting_confirmation': 72 * 3600,
+  'claim.opened': 72 * 3600,
+  'claim.needs_info': 72 * 3600,
+  'claim.resolved': 72 * 3600,
   'topup.failed': 24 * 3600,
 };
 

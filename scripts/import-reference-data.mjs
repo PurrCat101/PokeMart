@@ -145,6 +145,8 @@ function pokemonStock(baseExperience, id) {
   const [low, high] = baseExperience <= 50 ? [20, 40] : baseExperience <= 100 ? [12, 24] : baseExperience <= 150 ? [6, 14] : [2, 8];
   return low + (id * 17 % (high - low + 1));
 }
+// Keep the original 012 seed reproducible. Liquibase 024 applies shop prices
+// to zero-cost items after migration 009 merges both listing tables.
 function itemPrice(cost) {
   return Math.min(10000, Math.max(50, Math.round((cost > 0 ? cost * 10 : 100) / 50) * 50));
 }

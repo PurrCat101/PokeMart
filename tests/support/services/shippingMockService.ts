@@ -14,7 +14,7 @@ export type ProviderDeliveryStatus =
   | 'IN_TRANSIT'
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
-  | 'DELIVERY_FAILED';
+  | 'DELIVERY_FAILED' | 'REFUSED';
 
 export class ShippingMockService extends Api3rdPartyServices {
   constructor(request: APIRequestContext, private readonly baseUrl: string = 'http://localhost:4002') {

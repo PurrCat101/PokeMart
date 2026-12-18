@@ -6,6 +6,7 @@ export interface PokemonInfo {
 }
 
 export interface PokemonListing {
+  requiredKycLevel?: 0 | 1 | 2;
   price: number;
   availableStock: number;
 }
@@ -140,6 +141,8 @@ export interface PurchaseItem {
   };
   quantity: number;
   pricing: {
+    netAmount?: number;
+    discountAmount?: number;
     unitPrice: number;
     totalPrice: number;
   };

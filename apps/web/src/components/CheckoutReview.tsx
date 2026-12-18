@@ -1,5 +1,6 @@
 "use client";
 
+import { request } from "../lib/api";
 import React, { useEffect, useState } from "react";
 import { SpriteImage } from "./SpriteImage";
 import { CartItem, CheckoutFailure, CheckoutReceipt, WalletData, KycStatus } from "../types/api";
@@ -21,6 +22,7 @@ interface CheckoutReviewProps {
   onExecuteCheckout: (
     lines: CartItem[],
     onProgress: (current: number, total: number, itemName: string) => void,
+    quote?: {quoteId:string;couponCode?:string},
   ) => Promise<{ completed: CheckoutReceipt[]; errors: CheckoutFailure[] }>;
 }
 
@@ -38,19 +40,36 @@ export function CheckoutReview({ lines, wallet, kyc, onBack, onDone, onBusyChang
   }, [isProcessing, onBusyChange]);
 
   const totalUnits = lines.reduce((acc, line) => acc + line.quantity, 0);
-  const totalCost = lines.reduce((acc, line) => acc + lineTotal(line), 0);
+  const [code,setCode]=useState("");
+  const [attempt,refresh]=useState(0);
+  const [quote,setQuote]=useState<{quoteId:string;summary:{discountTotal:number;netTotal:number;name:string}}>();
+  const [problem,setProblem]=useState("");
+  const [quoteError,setQuoteError]=useState<{code?:string;message:string}>();
+  const basket=JSON.stringify(lines.map(l=>({...l.kind==="pokemon"?{pokemonId:l.item.pokemon.id}:{itemId:l.item.id},quantity:l.quantity})));
+  const couponCode=code.trim().toUpperCase()||undefined;
+  useEffect(()=>{
+    let active=true;
+    const timer=setTimeout(()=>{
+      request<NonNullable<typeof quote>>("/api/checkout-quotes",{method:"POST",body:JSON.stringify({lines:JSON.parse(basket),couponCode})})
+        .then(q=>{if(active){setQuote(q);setQuoteError(undefined);setProblem("")}})
+        .catch(e=>{if(active){setQuote(undefined);setQuoteError(e);setProblem(e.message||"Could not check price")}});
+    },250);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[basket,couponCode,attempt]);
+  const totalCost = quote?.summary.netTotal ?? lines.reduce((acc, line) => acc + lineTotal(line), 0);
   const currentBalance = wallet ? wallet.balance : 0;
   const remainingBalance = currentBalance - totalCost;
   const blockedLines = lines.filter((line) => kycIssue(line, kyc) === "blocked");
   const isPendingReview = kyc?.status === "PENDING_REVIEW";
-  const cannotPay = remainingBalance < 0 || blockedLines.length > 0 || isPendingReview;
+  const stockChanged = quoteError?.code === "INSUFFICIENT_STOCK";
+  const cannotPay = (!quote && !stockChanged) || remainingBalance < 0 || blockedLines.length > 0 || isPendingReview;
 
   const handleStartCheckout = async () => {
     setIsProcessing(true);
     setFailures([]);
     setCompleted([]);
 
-    const result = await onExecuteCheckout(lines, (current, total, name) => setProgress({ current, total, name }));
+    const result = await onExecuteCheckout(lines, (current, total, name) => setProgress({ current, total, name }), quote ? {quoteId:quote.quoteId,couponCode}:undefined);
 
     setIsProcessing(false);
     setProgress(null);
@@ -176,6 +195,12 @@ export function CheckoutReview({ lines, wallet, kyc, onBack, onDone, onBusyChang
         <div className="space-y-4 border-t border-line bg-surface-2 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {!isFinished && (
             <>
+              <label className="block text-sm">Coupon code
+                <input className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2" value={code} maxLength={40}
+                  onChange={e=>{setQuote(undefined);setProblem("");setCode(e.target.value.toUpperCase().trim())}}/>
+              </label>
+              {problem?<p role="alert" className="text-sm">{problem} <button className="underline" onClick={()=>refresh(n=>n+1)}>Retry quote</button></p>:
+                !quote?<p role="status">Checking price…</p>:quote.summary.discountTotal>0&&<p className="text-sm font-semibold">{quote.summary.name} · Save {money(quote.summary.discountTotal)}</p>}
               <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between">
                 <dt className="text-fg-muted">Wallet balance</dt>

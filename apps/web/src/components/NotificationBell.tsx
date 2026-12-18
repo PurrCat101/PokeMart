@@ -8,6 +8,7 @@ import { cx } from "./ui";
 // In-app inbox (specs/13-notifications.md, section 9). The unread count is polled so a new event shows up without a
 // reload. Read state lives on the server, so it is the same on every device.
 const POLL_MS = 3000;
+const PAGE_SIZE = 20;
 
 function BellIcon({ className }: { className?: string }) {
   return (
@@ -22,6 +23,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<NotificationItem[] | null>(null);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,16 +37,34 @@ export function NotificationBell() {
     }
   }, []);
 
-  const loadList = useCallback(async () => {
+  // Reload from the top, keeping as many entries as the user had already scrolled through.
+  const loadList = useCallback(async (keep = PAGE_SIZE) => {
     try {
-      const page = await api.getNotifications(20, 0);
+      const page = await api.getNotifications(Math.min(Math.max(keep, PAGE_SIZE), 100), 0);
       setItems(page.items);
+      setTotalCount(page.totalCount);
       setUnreadCount(page.unreadCount);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load notifications.");
     }
   }, []);
+
+  const loadMore = async () => {
+    if (!items) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.getNotifications(PAGE_SIZE, items.length);
+      setItems((current) => [...(current ?? []), ...page.items]);
+      setTotalCount(page.totalCount);
+      setUnreadCount(page.unreadCount);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load more notifications.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- poll the unread count on mount; the fetch sets its own state
@@ -61,7 +82,7 @@ export function NotificationBell() {
     setBusy(true);
     try {
       await api.markNotificationRead(id);
-      await loadList();
+      await loadList(items?.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update the notification.");
     } finally {
@@ -73,7 +94,7 @@ export function NotificationBell() {
     setBusy(true);
     try {
       await api.markAllNotificationsRead();
-      await loadList();
+      await loadList(items?.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update notifications.");
     } finally {
@@ -163,6 +184,19 @@ export function NotificationBell() {
                 </li>
               );
             })}
+            {items !== null && items.length < totalCount && (
+              <li className="px-4 py-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => void loadMore()}
+                  disabled={loadingMore}
+                  data-testid="notification-load-more"
+                  className="text-xs font-medium text-brand-text hover:underline disabled:opacity-50"
+                >
+                  {loadingMore ? "Loading..." : `Load more (${totalCount - items.length} left)`}
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       )}

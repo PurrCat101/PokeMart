@@ -324,3 +324,34 @@ export function Field({
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* StatusBadge: workflow states in back office lists                    */
+/* ------------------------------------------------------------------ */
+
+const STATUS_STYLE: Record<string, string> = {
+  DRAFT: "border-line-strong bg-surface-2 text-fg",
+  PUBLISHED: "border-ok/40 bg-ok-soft text-ok",
+  COMPLETED: "border-ok/40 bg-ok-soft text-ok",
+  APPROVED: "border-ok/40 bg-ok-soft text-ok",
+  PAUSED: "border-warn/40 bg-warn-soft text-warn",
+  OPEN: "border-warn/40 bg-warn-soft text-warn",
+  IN_REVIEW: "border-warn/40 bg-warn-soft text-warn",
+  NEEDS_INFO: "border-warn/40 bg-warn-soft text-warn",
+  FAILED: "border-danger/40 bg-danger-soft text-danger",
+  DENIED: "border-danger/40 bg-danger-soft text-danger",
+};
+
+/** The text always carries the meaning; the colour only helps scanning a list. */
+export function StatusBadge({ state }: { state: string }) {
+  return (
+    <span
+      className={cx(
+        "inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold",
+        STATUS_STYLE[state] ?? "border-line bg-surface-2 text-fg",
+      )}
+    >
+      {state.replaceAll("_", " ")}
+    </span>
+  );
+}

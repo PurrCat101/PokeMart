@@ -1,3 +1,5 @@
+import {distribute} from './campaigns.js';
+import { registerDelivery, expireReceipts } from './receipts.js';
 import mysql, { Pool, RowDataPacket } from 'mysql2/promise';
 import { appendShipmentEvent } from './outbox.js';
 
@@ -107,6 +109,15 @@ export class ShippingWorker {
     // Run immediately, then start interval loops
     void this.processDueShipments();
     void this.syncDeliveryStatus();
+    let sweeping=false;
+    const sweep=async()=>{
+      if(sweeping)return;
+      sweeping=true;
+      try { await expireReceipts(this.pool); await distribute(this.pool); }
+      catch(error){console.error('Commerce sweep failed',error);}
+      finally{sweeping=false;}
+    };
+    void sweep();
     void this.recoverFailedShipments();
 
     this.pollTimer = setInterval(() => {
@@ -121,6 +132,7 @@ export class ShippingWorker {
 
     this.recoveryTimer = setInterval(() => {
       this.lastHeartbeatAt = new Date();
+      void sweep();
       void this.recoverFailedShipments();
     }, this.recoveryIntervalMs);
   }
@@ -508,7 +520,7 @@ export class ShippingWorker {
         `SELECT purchase_id, provider_shipment_id, delivery_status
          FROM shipments
          WHERE provider_shipment_id IS NOT NULL
-           AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED')
+           AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED','REFUSED')
            ${purchaseId === undefined ? '' : 'AND purchase_id = ?'}
          ORDER BY updated_at ASC
          LIMIT ?`,
@@ -528,12 +540,12 @@ export class ShippingWorker {
           if (res.ok) {
             const data = (await res.json()) as { status: string };
             if (data.status && data.status !== item.delivery_status) {
-              const terminal = data.status === 'DELIVERED' ? 'shipment.delivered' : data.status === 'DELIVERY_FAILED' ? 'shipment.failed' : null;
+              const terminal = data.status === 'DELIVERED' ? 'shipment.delivered' : ['REFUSED','DELIVERY_FAILED'].includes(data.status) ? 'shipment.failed' : null;
               await this.updateShipment(
                 `UPDATE shipments
                  SET delivery_status = ?, updated_at = NOW(3)
-                 WHERE purchase_id = ?`,
-                [data.status, item.purchase_id],
+                 WHERE purchase_id = ? AND delivery_status = ?`,
+                [data.status, item.purchase_id,item.delivery_status],
                 terminal ? { purchaseId: item.purchase_id, type: terminal, data: { deliveryStatus: data.status } } : undefined
               );
               updatedCount += 1;
@@ -564,7 +576,9 @@ export class ShippingWorker {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
-      await connection.query(sql, params);
+      const [result] = await connection.query(sql, params);
+      if ('affectedRows' in result && !result.affectedRows) { await connection.commit(); return; }
+      if (event && event.data.deliveryStatus) await registerDelivery(connection,event.purchaseId,String(event.data.deliveryStatus));
       if (event) await appendShipmentEvent(connection, event.purchaseId, event.type, event.data);
       await connection.commit();
     } catch (error) {

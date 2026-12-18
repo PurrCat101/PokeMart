@@ -160,7 +160,7 @@ export function onSignedOutElsewhere(onSignedOut: () => void): () => void {
   return () => authChannel.removeEventListener("message", listener);
 }
 
-async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
   const requestId = crypto.randomUUID();
 
   const headers: Record<string, string> = {
@@ -253,6 +253,11 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  transactions(params: URLSearchParams) {
+    return request<{ items: Array<{entryId:string; kind:string; referenceId:string; delta:number; balanceAfter:number; occurredAt:string}>; nextCursor:string|null }>(
+      "/api/wallet/transactions?" + params.toString()
+    );
+  },
   async getTopUp(id: string): Promise<TopUp> {
     return request<TopUp>("/api/wallet/top-ups/" + encodeURIComponent(id));
   },
@@ -305,6 +310,14 @@ export const api = {
 
   async getPokemonDetail(id: number): Promise<CatalogItem> {
     return request<CatalogItem>(`/api/pokemon/${id}`);
+  },
+
+  async getItemDetail(id: number) {
+    const { item, listing } = await request<{
+      item: { id: number; name: string; category: string | null; spriteUrl: string | null };
+      listing: { price: number; availableStock: number; requiredKycLevel: 0 | 1 | 2 };
+    }>(`/api/items/${id}`);
+    return { ...item, price: listing.price, stock: listing.availableStock, requiredKycLevel: listing.requiredKycLevel };
   },
 
   async getItemList(limit = 12, offset = 0, filters: { q?: string; category?: string; inStock?: boolean } = {}): Promise<ItemCatalogResponse> {
@@ -362,10 +375,10 @@ export const api = {
    * Buys a whole bag as one unit: every line is bought, or none is and nothing is charged. The checkoutId is the
    * idempotency key: sending it again with the same bag returns the first result instead of buying twice.
    */
-  async createCheckout(checkoutId: string, lines: CheckoutLineRequest[]): Promise<CheckoutResponse> {
+  async createCheckout(checkoutId: string, lines: CheckoutLineRequest[], quote?: {quoteId:string;couponCode?:string}): Promise<CheckoutResponse> {
     return request<CheckoutResponse>("/api/checkouts", {
       method: "POST",
-      body: JSON.stringify({ checkoutId, lines }),
+      body: JSON.stringify({ checkoutId, lines, ...quote }),
     });
   },
 

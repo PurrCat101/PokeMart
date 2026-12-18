@@ -1,3 +1,4 @@
+import { Receipt } from "./Commerce";
 import React, { useEffect, useState } from "react";
 import type { OrderRow } from "../lib/orders";
 import { AlertCircleIcon, CheckIcon, LedgerIcon, RefreshIcon } from "./icons";
@@ -24,7 +25,7 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
   }, []);
 
   const status = shipment?.deliveryStatus;
-  const failed = status === "DELIVERY_FAILED";
+  const failed = status === "REFUSED" || status === "DELIVERY_FAILED";
   const currentStep = timelineIndex(status);
   const waitingForLabel = status === "WAITING_FOR_SHIPMENT" || shipment?.processingStatus === "RETRY_WAIT";
 
@@ -60,6 +61,7 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
             <CopyButton value={order.purchaseId} label="order ID" data-testid="order-detail-copy-order-id" />
           </div>
         </section>
+        {(failed || status === "DELIVERED") && <Receipt key={order.purchaseId} id={order.purchaseId} quantity={order.quantity} />}
 
         {/* Shipment */}
         <section aria-labelledby="shipment-heading" className="space-y-4">
@@ -147,7 +149,7 @@ export function OrderDetailModal({ order, onClose }: OrderDetailModalProps) {
                     />
                   );
                 })}
-                {failed && <TimelineRow testId="shipment-timeline-step-DELIVERY_FAILED" label={DELIVERY_LABELS.DELIVERY_FAILED} done current failed last />}
+                {failed && <TimelineRow testId="shipment-timeline-step-DELIVERY_FAILED" label={DELIVERY_LABELS[status]} done current failed last />}
               </ol>
             </>
           ) : (

@@ -1,10 +1,5 @@
 import { expect, test } from '../../support/fixtures/apiFixtures';
 
-test.beforeEach(async ({ bffRequest }) => {
-  const response = await bffRequest.delete('/__admin/requests');
-  expect(response.ok()).toBeTruthy();
-});
-
 test('WireMock models every public success endpoint with the exact configured body', async ({ bffRequest, testEnvironment }) => {
   const purchaseId = testEnvironment.purchaseId();
   const cases = [

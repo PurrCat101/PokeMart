@@ -1,234 +1,98 @@
 # Liquibase master changelog for the PokéMart lab database.
 #
-# The baseline reuses the existing SQL files as they are (no copies to keep in sync):
-#   schema/001_create_shop_tables.sql  -> the FROZEN baseline: the result of
-#                                         database/migrations/001-006 folded in. It is not the
-#                                         current schema. Later changes (migrations 007+) are
-#                                         applied by the numbered changesets below; the current
-#                                         schema is baseline + those changesets, see
-#                                         schema/pokemart.dbml
-#   seed/*.sql                         -> deterministic reference data (1,025 Pokémon,
-#                                         2,222 items) and the demo account
+# Seven changesets, each running existing SQL files in order, so there are no copies to keep in sync:
+#   schema/001_create_shop_tables.sql  FROZEN baseline: migrations 001-006 folded in. It is not
+#                                      the current schema; the current schema is the baseline
+#                                      plus the schema changesets below (see schema/pokemart.dbml)
+#   seed/*.sql                         reference data (1,025 Pokémon, 2,222 items), demo and test
+#                                      accounts, prices
+#   migrations/007+                    incremental schema changes
 #
-# Contexts let you apply only part of it, e.g. `--contexts=schema` for an empty schema.
-# New schema changes go below as numbered changesets; never edit a changeset that has been
-# applied, because Liquibase stores a checksum of each one.
+# The order matters: the seeds in 002 were written for the baseline schema, and 003 then reshapes
+# those tables. Do not move a seed past a migration that changes its tables.
 #
-# A database created by the old docker-entrypoint-initdb.d flow already has all of this.
-# Mark it as applied once with `make db-adopt` instead of running `update`.
+# Contexts:  schema | seed.  `--contexts=schema` gives an empty schema.
+#
+# Rules
+#   - Never edit a changeset that has been applied: Liquibase stores a checksum of each one.
+#     Add a new changeset at the end (008-..., one per new migration file) instead.
+#   - MySQL DDL cannot be rolled back, so keep new changesets small: one migration file each.
+#   - Ids use `NNN-short-name`. Each comment names the migration numbers it covers.
+#
+# This file replaced a 24-changeset history (001-006 are the grouped old ones). A database created by it needs `make db-reset`.
+
 databaseChangeLog:
+
   - changeSet:
       id: 001-baseline-schema
       author: pokemart
       context: schema
       comment: Complete schema (includes former migrations 001-006)
       changes:
-        - sqlFile:
-            path: ../schema/001_create_shop_tables.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
+        - sqlFile: { path: ../schema/001_create_shop_tables.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
 
   - changeSet:
-      id: 002-seed-demo-account
+      id: 002-seed-reference-data
       author: pokemart
       context: seed
-      comment: Demo trainer, wallet and KYC level (local lab only)
+      comment: Demo account, 1,025 Pokémon, 2,222 items, shop catalog, KYC levels, KYC and race test accounts (local lab only)
       changes:
-        - sqlFile:
-            path: ../seed/001_seed_shop_data.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
+        - sqlFile: { path: ../seed/001_seed_shop_data.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/010_reference_pokemon.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/011_reference_items.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/012_seed_catalog.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/013_kyc_catalog_levels.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/014_seed_kyc_test_users.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../seed/015_seed_race_test_users.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
 
   - changeSet:
-      id: 003-seed-reference-pokemon
+      id: 003-shipments-listings-checkouts
+      author: pokemart
+      context: schema
+      comment: Item shipments, unified purchases/shipments/inventory, merged listings, history index, checkouts (migrations 007-011)
+      changes:
+        - sqlFile: { path: ../migrations/007_create_item_shipments_table.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/008_unify_orders_shipments_inventory.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/009_merge_listings.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/010_purchase_history_index.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/011_create_checkouts.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+
+  - changeSet:
+      id: 004-notifications-payments-auth
+      author: pokemart
+      context: schema
+      comment: Notification lab, notification groups, payment methods, auth sessions (migrations 012-016)
+      changes:
+        - sqlFile: { path: ../migrations/012_create_notifications.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/013_notification_groups.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/014_payment_methods.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/015_auth_sessions.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/016_auth_sessions_user_cascade.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+
+  - changeSet:
+      id: 005-wallet-membership-promotions
+      author: pokemart
+      context: schema
+      comment: Wallet ledger, order resolution, membership, promotions, coupon runs (migrations 017-021)
+      changes:
+        - sqlFile: { path: ../migrations/017_wallet_ledger.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/018_order_resolution.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/019_membership.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/020_promotions.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+        - sqlFile: { path: ../migrations/021_coupon_runs.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+
+  - changeSet:
+      id: 006-item-prices
       author: pokemart
       context: seed
-      comment: 1,025 main National Pokédex Pokémon (pinned PokeAPI api-data commit)
+      comment: Utility-based item prices; keeps customized prices and order history (seed 022)
       changes:
-        - sqlFile:
-            path: ../seed/010_reference_pokemon.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
+        - sqlFile: { path: ../seed/022_item_prices.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
 
   - changeSet:
-      id: 004-seed-reference-items
+      id: 007-seed-admin-users
       author: pokemart
       context: seed
-      comment: 2,222 canonical PokeAPI item names
+      comment: Back office accounts lab-admin-001 (ADMIN) and lab-marketing-001 (MARKETING), local lab only (seed 023)
       changes:
-        - sqlFile:
-            path: ../seed/011_reference_items.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 005-seed-catalog
-      author: pokemart
-      context: seed
-      comment: Shop listings, prices, stock and KYC levels
-      changes:
-        - sqlFile:
-            path: ../seed/012_seed_catalog.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 006-kyc-catalog-levels
-      author: pokemart
-      context: seed
-      comment: Level 0 buys nothing, level 1 buys ordinary listings, level 2 also buys the Master tier
-      changes:
-        - sqlFile:
-            path: ../seed/013_kyc_catalog_levels.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 007-seed-kyc-test-users
-      author: pokemart
-      context: seed
-      comment: One test account per KYC scenario, each with its own wallet (local lab only)
-      changes:
-        - sqlFile:
-            path: ../seed/014_seed_kyc_test_users.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 008-seed-race-test-users
-      author: pokemart
-      context: seed
-      comment: One test account per concurrency-safety scenario (local lab only)
-      changes:
-        - sqlFile:
-            path: ../seed/015_seed_race_test_users.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 009-item-shipments
-      author: pokemart
-      context: schema
-      comment: Item purchases ship too - item_shipments mirrors shipments (migration 007)
-      changes:
-        - sqlFile:
-            path: ../migrations/007_create_item_shipments_table.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 010-unify-orders-shipments-inventory
-      author: pokemart
-      context: schema
-      comment: Schema audit - fold item_purchases, item_shipments and user_item_inventory into purchases, shipments and user_inventory (migration 008)
-      changes:
-        - sqlFile:
-            path: ../migrations/008_unify_orders_shipments_inventory.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 011-merge-listings
-      author: pokemart
-      context: schema
-      comment: Schema audit part 2 - fold shop_listing and item_listing into listings (migration 009)
-      changes:
-        - sqlFile:
-            path: ../migrations/009_merge_listings.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 012-purchase-history-index
-      author: pokemart
-      context: schema
-      comment: Index for the unified purchase history list across Pokémon and items (migration 010)
-      changes:
-        - sqlFile:
-            path: ../migrations/010_purchase_history_index.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 013-checkouts
-      author: pokemart
-      context: schema
-      comment: Atomic bag checkout - checkouts table (idempotency key and order id) and purchases.checkout_id (migration 011)
-      changes:
-        - sqlFile:
-            path: ../migrations/011_create_checkouts.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 014-notifications
-      author: pokemart
-      context: schema
-      comment: Notification lab - outbox_events, processed_events, notifications, notification_attempts (specs/13-notifications.md, migration 012)
-      changes:
-        - sqlFile:
-            path: ../migrations/012_create_notifications.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 015-notification-groups
-      author: pokemart
-      context: schema
-      comment: Group shipment notifications of one checkout into one inbox entry (migration 013)
-      changes:
-        - sqlFile:
-            path: ../migrations/013_notification_groups.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 016-payment-methods
-      author: pokemart
-      context: schema
-      comment: Saved payment methods (cards) and the method a top-up was paid with (migration 014)
-      changes:
-        - sqlFile:
-            path: ../migrations/014_payment_methods.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 017-auth-sessions
-      author: pokemart
-      context: schema
-      comment: Login sessions and rotating refresh tokens (specs/14-auth-sessions.md, migration 015)
-      changes:
-        - sqlFile:
-            path: ../migrations/015_auth_sessions.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
-
-  - changeSet:
-      id: 018-auth-sessions-user-cascade
-      author: pokemart
-      context: schema
-      comment: Deleting a user removes its auth sessions (specs/14-auth-sessions.md, migration 016)
-      changes:
-        - sqlFile:
-            path: ../migrations/016_auth_sessions_user_cascade.sql
-            relativeToChangelogFile: true
-            splitStatements: true
-            endDelimiter: ;
+        - sqlFile: { path: ../seed/023_seed_admin_users.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }

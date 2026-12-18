@@ -12,7 +12,6 @@ import { KycPromptModal } from "../components/KycPromptModal";
 import { KycVerificationView } from "../components/KycVerificationView";
 import { LoginModal } from "../components/LoginModal";
 import { SessionBanner } from "../components/SessionBanner";
-import { Toast, ToastMessage } from "../components/Toast";
 
 interface AppState {
   user: AuthUser | null;
@@ -68,7 +67,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     typeof window === "undefined" ? null : sessionStorage.getItem("pokemart_kyc_prompt_dismissed"),
   );
 
-  const [toast, setToast] = useState<ToastMessage | null>(null);
   // One purchaseId per bag line until its outcome is known, so a retry after a lost answer cannot charge twice.
   const purchaseAttempts = useRef(new PurchaseAttempts());
 
@@ -152,12 +150,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       : [...cart, { ...line, quantity: Math.min(line.quantity, max) }];
 
     saveCart(updatedCart);
-    setToast({
-      id: crypto.randomUUID(),
-      type: "success",
-      title: `Added ${lineName(line)} × ${line.quantity} to cart`,
-      message: `Total items in cart: ${updatedCart.reduce((a, b) => a + b.quantity, 0)}`,
-    });
   };
 
   const updateCartQuantity = (line: CartItem, quantity: number) => {
@@ -197,12 +189,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsCartOpen(true);
       setBuyNowAfterLogin(null);
     }
-    setToast({
-      id: crypto.randomUUID(),
-      type: "success",
-      title: "Trainer Authenticated",
-      message: `Signed in as ${res.user.displayName}`,
-    });
   };
 
   const handleLogout = () => {
@@ -211,18 +197,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setWallet(null);
     setKyc(null);
-    setToast({
-      id: crypto.randomUUID(),
-      type: "info",
-      title: "Session Terminated",
-      message: "Trainer logged out safely.",
-    });
   };
 
   // Buys the whole bag in one request, so it is all-or-nothing: either every line is bought, or none is and the
   // wallet, stock and inventory are untouched. One checkoutId per bag is kept across uncertain tries, so a retry
   // after a lost answer gets the stored result back instead of buying the bag twice.
-  const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void) => {
+  const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void, quote?:{quoteId:string;couponCode?:string}) => {
     const completed: CheckoutReceipt[] = [];
     const errors: CheckoutFailure[] = [];
     onProgress(1, 1, "your cart");
@@ -234,7 +214,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lines.map((line) => ({
           ...(line.kind === "pokemon" ? { pokemonId: line.item.pokemon.id } : { itemId: line.item.id }),
           quantity: line.quantity,
-        })) as CheckoutLineRequest[],
+        })) as CheckoutLineRequest[], quote,
       );
       // The server returns one purchase per line, in the order of the bag it first received.
       result.purchases.forEach((purchase, i) => {
@@ -244,7 +224,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           kind: line.kind,
           name: (line.kind === "pokemon" ? purchase.pokemon?.name : purchase.item?.name.replaceAll("-", " ")) ?? lineName(line),
           quantity: purchase.quantity,
-          totalPrice: purchase.pricing.totalPrice,
+          totalPrice: purchase.pricing.netAmount ?? purchase.pricing.totalPrice,
         });
       });
       purchaseAttempts.current.settle(lines);
@@ -348,12 +328,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               onSubmitted={(next) => {
                 setKyc(next);
                 setIsVerifying(false);
-                setToast({
-                  id: crypto.randomUUID(),
-                  type: "info",
-                  title: "Verification sent",
-                  message: "We are reviewing your details.",
-                });
               }}
             />
           ) : (
@@ -409,8 +383,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }}
           />
         )}
-
-        <Toast toast={toast} onClose={() => setToast(null)} />
       </div>
     </AppContext.Provider>
   );

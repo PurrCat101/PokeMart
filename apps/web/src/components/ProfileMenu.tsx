@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthUser, KycStatus } from "../types/api";
 import { UserIcon } from "./icons";
+import { useStaffRole } from "../lib/useStaffRole";
 import { Button, cx } from "./ui";
 
 /** The verification level the shop enforces. A rejected account reads as level 0; a pending one keeps its level. */
@@ -23,6 +24,7 @@ interface ProfileMenuProps {
 /** Header account control: who is signed in, the verification level, and the account links. */
 export function ProfileMenu({ user, kyc, onNavigate, onStartVerification, onLogout }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
+  const { role: staffRole } = useStaffRole(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
@@ -108,12 +110,20 @@ export function ProfileMenu({ user, kyc, onNavigate, onStartVerification, onLogo
           </div>
 
           <nav aria-label="Account" className="space-y-0.5 p-2">
+            <Link href="/account" onClick={close} data-testid="profile-menu-account" className={linkClass}>
+              My Account
+            </Link>
             <Link href="/orders" onClick={close} data-testid="profile-menu-purchases" className={linkClass}>
               My Purchases
             </Link>
             <Link href="/settings" onClick={close} data-testid="profile-menu-settings" className={linkClass}>
               Settings
             </Link>
+            {staffRole && (
+              <Link href="/admin/promotions" onClick={close} data-testid="profile-menu-back-office" className={linkClass}>
+                Back office
+              </Link>
+            )}
           </nav>
 
           <div className="border-t border-line p-2">

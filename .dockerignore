@@ -1,0 +1,16 @@
+# The service images only copy package files and apps/<service>. Keep everything else out of the build context:
+# it is faster, and a running `next dev` locks files under apps/web/.next, which makes the context upload fail.
+.git
+.claude
+.agents
+.cursor
+.gemini
+**/node_modules
+**/.next
+**/dist
+apps/web
+tests
+docs
+specs
+database
+wiremock

@@ -3,14 +3,15 @@ import { testConfig } from '../../index';
 import { KycScenario, kycUsers } from '../data/kycUsers';
 import { MySQLConnection } from '../models/MySQL/MySQLConnection';
 
-/** Catalog rows the KYC scenarios buy from. Prices and stock are reset before every test. */
+/** Seed prices for assertions. Only stock and availability are reset. */
 export const kycCatalog = {
   pokemonId: 1,
   /** Ordinary item (level 1): potion. */
   itemId: 17,
   /** Master-tier item (level 2): master-ball. */
   masterItemId: 1,
-  itemPrice: 100,
+  itemPrice: 120,
+  masterItemPrice: 5000,
   itemStock: 50,
   walletBalance: 100_000,
 } as const;
@@ -52,8 +53,8 @@ export async function resetKycScenarioData(database: MySQLConnection, scenario: 
   await database.query('DELETE FROM user_inventory WHERE user_id=?', [userId]);
   await database.query('DELETE FROM payment_methods WHERE user_id=?', [userId]);
   await database.query(
-    'UPDATE listings SET price=?, stock=?, active=TRUE WHERE item_source_id IN (?, ?)',
-    [kycCatalog.itemPrice, kycCatalog.itemStock, kycCatalog.itemId, kycCatalog.masterItemId],
+    'UPDATE listings SET stock=?, active=TRUE WHERE item_source_id IN (?, ?)',
+    [kycCatalog.itemStock, kycCatalog.itemId, kycCatalog.masterItemId],
   );
 }
 

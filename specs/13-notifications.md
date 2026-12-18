@@ -331,7 +331,7 @@ RabbitMQ topology
 
 | รอบ | คำสั่ง | ผล |
 |---|---|---|
-| hardened | `npm run test:notifications` | 11 passed: NOI-001 ถึง NOI-010 และ NOI-010 บนเว็บ |
+| hardened | `npm run test:notifications` | 13 passed: NOI-001 ถึง NOI-012 (NOI-010 และ NOI-012 อยู่บนเว็บ) |
 | naive | `make test-notifications-naive` (ผ่าน override) | NOI-001 ผ่าน, NOI-002 ถึง NOI-008 **แดง**, NOI-009 ผ่าน, NOI-010 ผ่าน |
 
 เหตุที่แดงใน naive (จากข้อความ error จริง):
@@ -349,7 +349,7 @@ NOI-009 และ NOI-010 ผ่านทั้งสองโหมด เพ�
 ### คู่มือ QA สั้นๆ
 
 1. เปิดระบบด้วย `make up` (โหมด `hardened`, TTL 10 วินาที)
-2. รัน `make test-notifications` ควรเห็น 11 passed
+2. รัน `make test-notifications` ควรเห็น 13 passed
 3. รัน `make test-notifications-naive` ควรเห็น NOI-002 ถึง NOI-008 แดง และ NOI-001, NOI-009, NOI-010 เขียว คำสั่งนี้จะกลับเป็น `hardened` เองเมื่อจบ
 4. ดูว่า provider ส่งจริงกี่ครั้ง: `http://localhost:4007/__test/stats` (`accepted`, `received`, `duplicatesByKey`, `peakPerSecond`) และ `/__test/deliveries` ต่อ `eventId`
 5. ดูคิว: RabbitMQ management `http://localhost:15672` (guest/guest) คิว `notifications.inbox` และ `notifications.dlq`

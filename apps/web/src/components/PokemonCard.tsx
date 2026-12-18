@@ -1,43 +1,37 @@
 import React, { useState } from "react";
+import Link from "next/link";
 import { SpriteImage } from "./SpriteImage";
 import { pokemonArtworkUrl } from "../lib/artwork";
 import { CatalogItem } from "../types/api";
 import { TypeBadge, typeColor } from "./TypeBadge";
 import { PokeballIcon, CheckIcon, CartIcon } from "./icons";
-import { QuantityStepper } from "./QuantityStepper";
 import { Button, cx, formatPokemonId, money } from "./ui";
 
 interface PokemonCardProps {
   item: CatalogItem;
   onAddToCart: (item: CatalogItem, quantity: number) => void;
-  onBuyNow: (item: CatalogItem, quantity: number) => void;
   inCartQuantity?: number;
   disabled?: boolean;
   /** Load the sprite eagerly; set for above-the-fold cards (LCP candidates). */
   eager?: boolean;
 }
 
-export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, disabled = false, eager = false }: PokemonCardProps) {
+export function PokemonCard({ item, onAddToCart,  inCartQuantity = 0, disabled = false, eager = false }: PokemonCardProps) {
   const { pokemon, listing } = item;
-  const [wanted, setWanted] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
   const isOutOfStock = listing.availableStock <= 0;
   const availableRemaining = Math.max(0, listing.availableStock - inCartQuantity);
-  const maxPurchase = Math.min(availableRemaining > 0 ? availableRemaining : listing.availableStock, 99);
-  const bagIsFull = availableRemaining <= 0 && inCartQuantity > 0;
-  // The bag can shrink what is still available; never offer more than that.
-  const quantity = Math.max(1, Math.min(wanted, maxPurchase));
+  const bagIsFull = availableRemaining <= 0 || inCartQuantity >= 99;
 
   const handleAdd = () => {
-    if (isOutOfStock || disabled || maxPurchase <= 0) return;
-    onAddToCart(item, quantity);
+    if (isOutOfStock || disabled || bagIsFull) return;
+    onAddToCart(item, 1);
     setJustAdded(true);
-    setWanted(1);
     setTimeout(() => setJustAdded(false), 1200);
   };
 
-  const stockTone = isOutOfStock ? "text-danger" : listing.availableStock < 5 ? "text-warn" : "text-ok";
+  const stockTone = isOutOfStock ? "text-danger" : "text-ok";
   const primaryType = pokemon.types[0] ?? "normal";
 
   return (
@@ -70,7 +64,7 @@ export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, d
         <div>
           <div className="flex items-start justify-between gap-3">
             <h3 data-testid={`pokemon-name-${pokemon.id}`} className="text-base font-semibold capitalize leading-snug">
-              {pokemon.name}
+              <Link data-testid={`pokemon-name-link-${pokemon.id}`} href={`/pokemon/${pokemon.id}`} className="hover:underline">{pokemon.name}</Link>
             </h3>
             <span data-testid={`pokemon-price-${pokemon.id}`} className="shrink-0 font-mono text-base font-semibold tabular-nums">
               {money(listing.price)}
@@ -86,69 +80,17 @@ export function PokemonCard({ item, onAddToCart, onBuyNow, inCartQuantity = 0, d
         <p className="flex items-center gap-2 text-sm">
           <span aria-hidden="true" className={cx("h-2 w-2 rounded-full bg-current", stockTone)} />
           <span data-testid={`pokemon-stock-${pokemon.id}`} className={cx("font-mono tabular-nums", stockTone)}>
-            {isOutOfStock ? "Out of Stock" : `${listing.availableStock} in stock`}
+            {isOutOfStock ? "Out of Stock" : "In stock"}
           </span>
         </p>
 
-        <div className="mt-auto space-y-3 border-t border-line pt-3">
-          {!isOutOfStock && availableRemaining > 0 && (
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor={`qty-input-${pokemon.id}`} className="text-sm text-fg-muted">
-                Quantity
-              </label>
-              <QuantityStepper
-                value={quantity}
-                max={maxPurchase}
-                onChange={setWanted}
-                name={pokemon.name}
-                inputId={`qty-input-${pokemon.id}`}
-                inputTestId={`pokemon-quantity-${pokemon.id}`}
-                decreaseTestId={`pokemon-quantity-decrease-${pokemon.id}`}
-                increaseTestId={`pokemon-quantity-increase-${pokemon.id}`}
-                disabled={disabled}
-              />
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Button
-              variant="primary"
-              onClick={handleAdd}
-              disabled={isOutOfStock || disabled || bagIsFull}
-              data-testid={`pokemon-add-to-cart-${pokemon.id}`}
-              className="w-full"
-            >
-              {isOutOfStock ? (
-                "Out of Stock"
-              ) : bagIsFull ? (
-                "Max in cart"
-              ) : justAdded ? (
-                <>
-                  <CheckIcon className="h-4 w-4" />
-                  Added to cart
-                </>
-              ) : (
-                <>
-                  <CartIcon className="h-4 w-4" />
-                  <span>
-                    Add to cart{quantity > 1 ? ` (${quantity})` : ""} ·{" "}
-                    <span className="font-mono tabular-nums">{money(listing.price * quantity)}</span>
-                  </span>
-                </>
-              )}
-            </Button>
-            {!isOutOfStock && (
-              <Button
-                variant="secondary"
-                onClick={() => onBuyNow(item, quantity)}
-                disabled={disabled}
-                data-testid={`pokemon-buy-now-${pokemon.id}`}
-                className="w-full"
-              >
-                Buy now
-              </Button>
-            )}
-          </div>
+        <div className="mt-auto space-y-2 border-t border-line pt-3">
+          <Button variant="primary" className="w-full" onClick={handleAdd}
+            disabled={disabled || isOutOfStock || bagIsFull}
+            data-testid={`pokemon-add-to-cart-${pokemon.id}`}>
+            {bagIsFull ? (listing.availableStock ? "Max in cart" : "Out of stock") : justAdded ? <><CheckIcon className="h-4 w-4" />Added to cart</> : "Add to cart"}
+          </Button>
+          <Link data-testid={`pokemon-details-${pokemon.id}`} className="block py-2 text-center text-sm font-semibold hover:underline" href={`/pokemon/${pokemon.id}`}>View details</Link>
         </div>
       </div>
     </article>

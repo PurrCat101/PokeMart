@@ -3,18 +3,12 @@
 import React from "react";
 import { AlertCircleIcon, RefreshIcon } from "./icons";
 import { Button, cx } from "./ui";
-import { ErrorReference } from "./ErrorReference";
 
 export interface ErrorPageProps {
   /** Short headline, e.g. "Catalog unavailable". */
   title: string;
   /** What happened and, if known, what the user can do. */
   message?: string;
-  /**
-   * The only diagnostic shown: a reference to quote to support (request ID, or the error digest for a crash).
-   * HTTP status and error codes are deliberately not shown; support finds them in the logs from this value.
-   */
-  reference?: string;
   /** Primary recovery action. Omit when retrying cannot help. */
   onRetry?: () => void;
   retryLabel?: string;
@@ -35,7 +29,6 @@ export interface ErrorPageProps {
 export function ErrorPage({
   title,
   message,
-  reference,
   onRetry,
   retryLabel = "Try again",
   retryTestId = "error-retry",
@@ -72,13 +65,6 @@ export function ErrorPage({
             </Button>
           )}
           {actions}
-        </div>
-      )}
-
-      {reference && (
-        <div data-testid={`${testId}-details`} className="mt-8 rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="mb-1 text-xs text-fg-subtle">If this keeps happening, tell support this reference.</p>
-          <ErrorReference value={reference} className="justify-center" data-testid={`${testId}-reference`} />
         </div>
       )}
     </section>

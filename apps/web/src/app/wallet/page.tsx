@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletHistory } from "../../components/WalletHistory";
 import React, { useEffect, useState } from "react";
 import { useApp } from "../../contexts/AppContext";
 import { ApiError, api } from "../../lib/api";
@@ -374,6 +375,10 @@ export default function WalletRoute() {
             Top up
           </Button>
         </div>
+      </Card>
+
+      <Card title="Transactions" data-testid="wallet-history">
+        <WalletHistory key={user.userId + "-" + wallet?.balance} hidden={!showBalance} />
       </Card>
 
       {topUpOpen && (

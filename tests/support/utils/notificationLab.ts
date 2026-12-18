@@ -151,6 +151,26 @@ export async function inboxRowCount(database: MySQLConnection, eventId: string):
   return Number(rows[0].count);
 }
 
+/**
+ * Empties one user's inbox (and the delivery attempts) so a test starts from a known count. Earlier runs leave
+ * entries behind, and the bell's unread badge counts all of them.
+ */
+export async function resetInbox(database: MySQLConnection, userId: string): Promise<void> {
+  await database.query('DELETE a FROM notification_attempts a JOIN notifications n ON n.event_id = a.event_id WHERE n.user_id=?', [userId]);
+  await database.query('DELETE FROM notifications WHERE user_id=?', [userId]);
+}
+
+/** Writes `count` unread single-event inbox rows, newest last, so a test can fill a page boundary without purchases. */
+export async function seedInbox(database: MySQLConnection, userId: string, count: number): Promise<void> {
+  const start = Date.now() - count * 1000;
+  for (let index = 0; index < count; index += 1) {
+    await database.query(
+      'INSERT INTO notifications (id, user_id, event_id, type, reference_id, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [randomUUID(), userId, randomUUID(), 'topup.completed', randomUUID(), 'Top-up completed', `Seeded entry ${index + 1}`, toMySql(new Date(start + index * 1000))],
+    );
+  }
+}
+
 export async function attemptOutcomes(database: MySQLConnection, eventId: string): Promise<string[]> {
   const [rows] = await database.query<RowDataPacket[]>('SELECT outcome FROM notification_attempts WHERE event_id=? ORDER BY id', [eventId]);
   return rows.map((row) => String(row.outcome));

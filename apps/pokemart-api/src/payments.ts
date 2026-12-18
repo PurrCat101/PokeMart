@@ -1,3 +1,4 @@
+import { postEntry } from './ledger.js';
 import type { Pool } from 'mysql2/promise';
 import { appendOutboxEvent } from './outbox.js';
 
@@ -25,7 +26,7 @@ export async function finalizeTopUp(pool: Pool, topUpId: string, status: 'COMPLE
       `UPDATE top_ups SET status=?, claimed_until=NULL, provider_payment_id=COALESCE(?, provider_payment_id),
        last_error_code=?, next_attempt_at=IF(?='UNKNOWN', NOW(3) + INTERVAL 5 SECOND, next_attempt_at),
        updated_at=NOW(3) WHERE top_up_id=?`, [status, providerPaymentId ?? null, errorCode ?? null, status, topUpId]);
-    if (status === 'COMPLETED') await connection.query('UPDATE user_wallet SET balance=balance+? WHERE user_id=?', [topUp.amount_baht, topUp.user_id]);
+    if (status === 'COMPLETED') await postEntry(connection,topUp.user_id,'TOP_UP',topUpId,Number(topUp.amount_baht));
     if (status === 'COMPLETED') await appendOutboxEvent(connection, { type: 'topup.completed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, amountBaht: Number(topUp.amount_baht) } });
     if (status === 'FAILED') await appendOutboxEvent(connection, { type: 'topup.failed', userId: topUp.user_id, referenceId: topUpId, occurredAt: new Date(), data: { topUpId, reason: errorCode ?? 'unknown' } });
     const [updated] = await connection.query('SELECT * FROM top_ups WHERE top_up_id=?', [topUpId]);
