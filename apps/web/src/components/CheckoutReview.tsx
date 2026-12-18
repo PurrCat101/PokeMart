@@ -44,14 +44,15 @@ export function CheckoutReview({ lines, wallet, kyc, onBack, onDone, onBusyChang
   const [attempt,refresh]=useState(0);
   const [quote,setQuote]=useState<{quoteId:string;summary:{discountTotal:number;netTotal:number;name:string}}>();
   const [problem,setProblem]=useState("");
+  const [quoteError,setQuoteError]=useState<{code?:string;message:string}>();
   const basket=JSON.stringify(lines.map(l=>({...l.kind==="pokemon"?{pokemonId:l.item.pokemon.id}:{itemId:l.item.id},quantity:l.quantity})));
   const couponCode=code.trim().toUpperCase()||undefined;
   useEffect(()=>{
     let active=true;
     const timer=setTimeout(()=>{
       request<NonNullable<typeof quote>>("/api/checkout-quotes",{method:"POST",body:JSON.stringify({lines:JSON.parse(basket),couponCode})})
-        .then(q=>{if(active){setQuote(q);setProblem("")}})
-        .catch(e=>{if(active){setQuote(undefined);setProblem(e.message||"Could not check price")}});
+        .then(q=>{if(active){setQuote(q);setQuoteError(undefined);setProblem("")}})
+        .catch(e=>{if(active){setQuote(undefined);setQuoteError(e);setProblem(e.message||"Could not check price")}});
     },250);
     return ()=>{active=false;clearTimeout(timer)};
   },[basket,couponCode,attempt]);
@@ -60,7 +61,8 @@ export function CheckoutReview({ lines, wallet, kyc, onBack, onDone, onBusyChang
   const remainingBalance = currentBalance - totalCost;
   const blockedLines = lines.filter((line) => kycIssue(line, kyc) === "blocked");
   const isPendingReview = kyc?.status === "PENDING_REVIEW";
-  const cannotPay = !quote || remainingBalance < 0 || blockedLines.length > 0 || isPendingReview;
+  const stockChanged = quoteError?.code === "INSUFFICIENT_STOCK";
+  const cannotPay = (!quote && !stockChanged) || remainingBalance < 0 || blockedLines.length > 0 || isPendingReview;
 
   const handleStartCheckout = async () => {
     setIsProcessing(true);
