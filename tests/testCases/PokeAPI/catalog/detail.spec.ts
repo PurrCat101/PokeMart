@@ -15,6 +15,7 @@ test('INT-CAT-DETAIL-001 GET catalog detail returns an internal Pokémon listing
     spriteUrl: expect.any(String),
     price: expect.any(Number),
     stock: expect.any(Number),
+    requiredKycLevel: 1,
   });
   expect(body).not.toHaveProperty('pokemon');
   expect(body).not.toHaveProperty('listing');

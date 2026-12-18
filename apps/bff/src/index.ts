@@ -31,7 +31,7 @@ function mapPokemon(value: unknown) {
   }
   return {
     pokemon: { id: pokemon.id, name: pokemon.name, types: pokemon.types, spriteUrl: pokemon.spriteUrl },
-    listing: { price: pokemon.price, availableStock: pokemon.stock },
+    listing: { price: pokemon.price, availableStock: pokemon.stock, ...(typeof pokemon.requiredKycLevel==='number'?{requiredKycLevel:pokemon.requiredKycLevel}:{}) },
   };
 }
 function mapCatalog(value: unknown) {
@@ -449,6 +449,10 @@ app.get('/api/pokemon', async (req, res, next) => { try { const { limit, offset 
 app.get('/api/items', async (req, res, next) => { try { const { limit, offset } = pageParams(req, ['q', 'category', 'inStock']); const filters = new URLSearchParams(); for (const field of ['q', 'category', 'inStock']) if (typeof req.query[field] === 'string') filters.set(field, req.query[field] as string); await relay(req, res, `/pokemart/v1/catalog/items?limit=${limit}&offset=${offset}${filters.size ? `&${filters}` : ''}`, 'GET', undefined, mapItemPage); } catch (error) { next(error); } });
 app.get('/api/item-categories', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/catalog/item-categories', 'GET', undefined, mapItemCategories); } catch (error) { next(error); } });
 app.get('/api/items/inventory', async (req, res, next) => { try { await relay(req, res, '/pokemart/v1/items/inventory', 'GET', undefined, mapItemInventory); } catch (error) { next(error); } });
+app.get('/api/items/:id', async (req,res)=>{
+  positivePathId(req.params.id);
+  await relay(req,res,'/pokemart/v1/catalog/items/'+req.params.id,'GET',undefined,mapItem);
+});
 app.get('/api/pokemon/:id', async (req, res, next) => { try { positivePathId(req.params.id); await relay(req, res, `/pokemart/v1/catalog/pokemon/${req.params.id}`, 'GET', undefined, mapPokemon); } catch (error) { next(error); } });
 app.get(['/api/wallet/transactions','/api/wallet/transactions/:id'], async (req,res) => {
   await relay(req,res,'/pokemart/v1'+req.originalUrl.slice(4));

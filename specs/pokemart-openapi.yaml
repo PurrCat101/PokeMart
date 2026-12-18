@@ -814,6 +814,20 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /pokemart/v1/catalog/items/{id}:
+    get:
+      summary: Read one active item by its source ID
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Current item listing
+          content:
+            application/json:
+              schema: { type: object, required: [id, name, price, stock, requiredKycLevel], properties: { id: { type: integer }, name: { type: string }, price: { type: integer }, stock: { type: integer }, requiredKycLevel: { type: integer, enum: [0, 1, 2] } } }
+        '400': { description: Invalid ID }
+        '404': { description: Item not found }
   /pokemart/v1/catalog/items:
     get:
       tags: [Catalog]
@@ -1119,6 +1133,7 @@ components:
       required: [id, name, types, spriteUrl, price, stock]
       additionalProperties: false
       properties:
+        requiredKycLevel: { type: integer, enum: [0, 1, 2] }
         id:
           type: integer
           minimum: 1

@@ -6,6 +6,7 @@ export interface PokemonInfo {
 }
 
 export interface PokemonListing {
+  requiredKycLevel?: 0 | 1 | 2;
   price: number;
   availableStock: number;
 }

@@ -762,6 +762,20 @@ paths:
         '500':
           $ref: '#/components/responses/Error'
 
+  /api/items/{id}:
+    get:
+      summary: Read one active item by its source ID
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Current item listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPage/properties/items/items' }
+        '400': { description: Invalid ID }
+        '404': { description: Item not found }
   /api/items:
     get:
       tags: [Item Catalog]
@@ -1247,6 +1261,7 @@ components:
           type: object
           required: [price, availableStock]
           properties:
+            requiredKycLevel: { type: integer, enum: [0, 1, 2] }
             price:
               type: integer
               minimum: 0

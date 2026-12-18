@@ -32,7 +32,7 @@ const POKEMON_TYPES = [
 const ITEMS_PER_PAGE = 12;
 
 export default function CatalogPage() {
-  const { addLine, buyNow, cartQuantityMap, purchaseVersion } = useApp();
+  const { addLine, cartQuantityMap, purchaseVersion } = useApp();
 
   // Current catalog page only: never download the full product snapshot to browse.
   const [allCatalog, setAllCatalog] = useState<CatalogItem[]>([]);
@@ -380,7 +380,6 @@ export default function CatalogPage() {
                       item={item}
                       eager={index < 4}
                       onAddToCart={(it, quantity) => addLine({ kind: "pokemon", item: it, quantity })}
-                      onBuyNow={(it, quantity) => buyNow({ kind: "pokemon", item: it, quantity })}
                       inCartQuantity={cartQuantityMap.get(`pokemon-${item.pokemon.id}`) || 0}
                     />
                   ))
@@ -390,7 +389,6 @@ export default function CatalogPage() {
                       item={item}
                       eager={index < 4}
                       onAddToCart={(it, quantity) => addLine({ kind: "item", item: it, quantity })}
-                      onBuyNow={(it, quantity) => buyNow({ kind: "item", item: it, quantity })}
                       inCartQuantity={cartQuantityMap.get(`item-${item.id}`) || 0}
                     />
                   ))}

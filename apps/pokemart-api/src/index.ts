@@ -447,10 +447,17 @@ app.get('/pokemart/v1/catalog/pokemon', async (req, res, next) => {
 app.get('/pokemart/v1/catalog/pokemon/:id', async (req, res, next) => {
   try {
     const id = pokemonId(req.params.id);
-    const [rows] = await pool.query(`SELECT r.source_id AS id, r.name, r.types, r.sprite_url AS spriteUrl, l.price, l.stock FROM listings l JOIN pokemon_reference r ON r.source_id=l.pokemon_source_id WHERE l.active=TRUE AND r.source_id=?`, [id]);
+    const [rows] = await pool.query(`SELECT r.source_id AS id, r.name, r.types, r.sprite_url AS spriteUrl, l.price, l.stock,l.required_kyc_level AS requiredKycLevel FROM listings l JOIN pokemon_reference r ON r.source_id=l.pokemon_source_id WHERE l.active=TRUE AND r.source_id=?`, [id]);
     if (!(rows as Row[]).length) throw new AppError(404, 'POKEMON_NOT_FOUND', 'Pokémon not found');
-    res.json(asPokemon((rows as Row[])[0]));
+    const row=(rows as Row[])[0]; res.json({...asPokemon(row),requiredKycLevel:row.requiredKycLevel});
   } catch (error) { next(error); }
+});
+app.get('/pokemart/v1/catalog/items/:id', async (req,res)=>{
+  const id = positiveInt(/^[1-9]\d*$/.test(req.params.id) ? Number(req.params.id) : 0, 'id');
+  const [items]=await pool.query('SELECT r.source_id AS id,r.name,r.category,r.sprite_url AS spriteUrl,l.price,l.stock,l.required_kyc_level AS requiredKycLevel FROM listings l JOIN item_reference r ON r.source_id=l.item_source_id WHERE l.active=TRUE AND r.source_id=?',[id]);
+  const item=(items as Row[])[0];
+  if(!item)throw new AppError(404,'ITEM_NOT_FOUND','Item not found');
+  res.json(item);
 });
 app.get('/pokemart/v1/catalog/items', async (req, res, next) => {
   try {

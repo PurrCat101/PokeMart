@@ -39,8 +39,8 @@ test('trainer purchases one Pokémon and sees wallet, stock, and order history u
 
     const id = Number(idMatch[1]);
     const stockText = await page.getByTestId(`pokemon-stock-${id}`).innerText();
-    const stockMatch = stockText.match(/^(\d+) in stock$/);
-    if (!stockMatch) continue;
+    if (stockText !== "In stock") continue;
+    const detail = await (await page.request.get(testConfig.bffBaseUrl + "/api/pokemon/" + id)).json();
 
     const price = parseDisplayedNumber(await page.getByTestId(`pokemon-price-${id}`).innerText());
     if (price > initialBalance) continue;
@@ -49,7 +49,7 @@ test('trainer purchases one Pokémon and sees wallet, stock, and order history u
       id,
       name: await page.getByTestId(`pokemon-name-${id}`).innerText(),
       price,
-      stock: Number(stockMatch[1]),
+      stock: detail.listing.availableStock,
     };
     break;
   }
@@ -89,8 +89,9 @@ test('trainer purchases one Pokémon and sees wallet, stock, and order history u
   expect(await openWalletBalance(page)).toBe(`₽ ${(initialBalance - price).toLocaleString()}`);
 
   const expectedStock = stock - 1;
+  await expect.poll(async () => (await (await page.request.get(testConfig.bffBaseUrl + '/api/pokemon/' + id)).json()).listing.availableStock).toBe(expectedStock);
   await expect(page.getByTestId(`pokemon-stock-${id}`)).toHaveText(
-    expectedStock === 0 ? 'Out of Stock' : `${expectedStock} in stock`
+    expectedStock === 0 ? 'Out of Stock' : "In stock"
   );
 
   await page.getByTestId('nav-orders').click();

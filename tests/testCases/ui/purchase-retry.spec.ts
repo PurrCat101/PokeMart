@@ -25,7 +25,7 @@ async function openCheckoutWithFirstInStockPokemon(page: Page): Promise<number> 
   await expect(cards.first()).toBeVisible();
   for (const card of await cards.all()) {
     const id = Number((await card.getAttribute('data-testid'))?.replace('pokemon-card-', ''));
-    if (!/^\d+ in stock$/.test(await page.getByTestId(`pokemon-stock-${id}`).innerText())) continue;
+    if (await page.getByTestId(`pokemon-stock-${id}`).innerText() !== "In stock") continue;
     await page.getByTestId(`pokemon-add-to-cart-${id}`).click();
     await page.getByTestId('open-cart').click();
     await page.getByTestId('cart-proceed-to-checkout').click();

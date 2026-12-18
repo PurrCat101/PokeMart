@@ -73,6 +73,7 @@ test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and p
       quantity: previousQuantity + 1,
     });
     expect((await catalogAfterResponse.json()).listing).toEqual({
+      requiredKycLevel: catalogBefore.listing.requiredKycLevel,
       price,
       availableStock: snapshot.stock - 1,
     });

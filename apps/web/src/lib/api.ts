@@ -312,6 +312,14 @@ export const api = {
     return request<CatalogItem>(`/api/pokemon/${id}`);
   },
 
+  async getItemDetail(id: number) {
+    const { item, listing } = await request<{
+      item: { id: number; name: string; category: string | null; spriteUrl: string | null };
+      listing: { price: number; availableStock: number; requiredKycLevel: 0 | 1 | 2 };
+    }>(`/api/items/${id}`);
+    return { ...item, price: listing.price, stock: listing.availableStock, requiredKycLevel: listing.requiredKycLevel };
+  },
+
   async getItemList(limit = 12, offset = 0, filters: { q?: string; category?: string; inStock?: boolean } = {}): Promise<ItemCatalogResponse> {
     const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (filters.q) query.set("q", filters.q);

@@ -32,8 +32,7 @@ async function addTwoPokemonToBag(page: Page): Promise<Array<{ id: number; price
   const picked: Array<{ id: number; price: number }> = [];
   for (const card of await cards.all()) {
     const id = Number((await card.getAttribute('data-testid'))?.replace('pokemon-card-', ''));
-    const stock = (await page.getByTestId(`pokemon-stock-${id}`).innerText()).match(/^(\d+) in stock$/);
-    if (!stock || Number(stock[1]) < 2) continue; // at least 2 left, so the bag still has stock after another test ran
+    if (await page.getByTestId(`pokemon-stock-${id}`).innerText() !== "In stock") continue;
     picked.push({ id, price: parseNumber(await page.getByTestId(`pokemon-price-${id}`).innerText()) });
     await page.getByTestId(`pokemon-add-to-cart-${id}`).click();
     if (picked.length === 2) break;
@@ -117,6 +116,7 @@ test.describe('UI-BAG: a multi-line bag is bought as one unit', () => {
     await page.getByTestId('cart-proceed-to-checkout').click();
     await expect(page.getByTestId('checkout-dialog')).toBeVisible();
 
+    await expect(page.getByTestId('checkout-confirm')).toBeEnabled();
     // Someone else buys out the second line after the bag was filled and before the shopper pays.
     await database.query('UPDATE listings SET stock=0 WHERE pokemon_source_id=?', [bag[1].id]);
     await page.getByTestId('checkout-confirm').click();

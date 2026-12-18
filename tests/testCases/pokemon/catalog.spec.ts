@@ -97,7 +97,7 @@ test('CAT-API-004 GET /api/pokemon/:id returns the exact nested public DTO', asy
       types: expect.any(Array),
       spriteUrl: expect.any(String),
     },
-    listing: { price: expect.any(Number), availableStock: expect.any(Number) },
+    listing: { price: expect.any(Number), availableStock: expect.any(Number), requiredKycLevel: 1 },
   });
   expect(body).not.toHaveProperty('id');
   expect(body).not.toHaveProperty('price');
@@ -129,4 +129,14 @@ test('CAT-ERR-404 GET /api/pokemon/:id distinguishes a valid nonexistent ID', as
     requestId,
     details: [],
   });
+});
+
+test('item detail matches its listing and rejects missing or invalid IDs', async ({ bffRequest }) => {
+  const page = await (await bffRequest.get('/api/items?limit=1')).json();
+  const first = page.items[0];
+  const response = await bffRequest.get('/api/items/' + first.item.id);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual(first);
+  expect((await bffRequest.get('/api/items/abc')).status()).toBe(400);
+  expect((await bffRequest.get('/api/items/999999')).status()).toBe(404);
 });
