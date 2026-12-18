@@ -161,7 +161,6 @@ npm run test:e2e
 | [18 — Back Office](18-back-office.md) | ทำบางส่วน: หน้า `/admin/promotions`, `/admin/coupon-runs`, `/admin/claims` และ API ผู้ดูแลใช้งานได้ ส่วนแผนแจกคูปองและหน้าเกณฑ์สมาชิกยังเป็นร่าง |
 | [20 — ยืนยันรับ เคลม และคืนเงิน](20-receipt-claims-refunds.md) | ทำแล้วเป็นส่วนใหญ่: การปฏิเสธรับ การพิจารณาหลังบ้าน คืนเงินเข้า Wallet และปิดยอดสมาชิก |
 | [`shipping-mock-openapi.yaml`](shipping-mock-openapi.yaml) | Express Shipping Mock API รวม endpoint จำลอง fault และปรับสถานะการจัดส่ง |
-| [`PROGRESS.md`](PROGRESS.md) | สถานะงานและ validation ที่ทำแล้ว |
 
 ## คำเตือน
 
