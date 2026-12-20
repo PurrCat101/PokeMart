@@ -14,6 +14,9 @@ set -u
 
 PROBE_JS='
 const dns = require("dns");
+// How long does the runner take to say a name does not exist? `loki` is not running in this job.
+const tl = Date.now();
+dns.lookup("loki", (err) => console.log(`dns(loki)=${err ? err.code : "resolved"} ${Date.now() - tl}ms`));
 const t0 = Date.now();
 dns.lookup("kyc-api", (err, address) => {
   const dnsMs = Date.now() - t0;

@@ -82,6 +82,9 @@ jobs:
       WEB_BASE_URL: http://localhost:4003 # Playwright must not start its own dev server; the step below serves the build
       BFF_INTERNAL_URL: http://localhost:4001
       QA_ALLURE: '1'
+      # EXPERIMENT: the core profile has no Loki, so turn the log shippers off instead of letting every service
+      # resolve the missing host `loki` once a second. An empty value is what the shippers treat as off.
+      LOKI_URL: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

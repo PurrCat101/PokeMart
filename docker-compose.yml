@@ -59,7 +59,7 @@ services:
       KYC_BASE_URL: http://kyc-api:4005
       KYC_API_KEY: ${KYC_API_KEY:-local-only-kyc-key}
       KYC_REQUEST_TIMEOUT_MS: 2000
-      LOKI_URL: http://loki:3100 # Sends logs straight to Loki when the observability profile runs
+      LOKI_URL: ${LOKI_URL-http://loki:3100} # Sends logs straight to Loki when the observability profile runs
     ports: ["${POKEMART_API_HOST_PORT:-4000}:4000"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4000/ready"]
@@ -83,7 +83,7 @@ services:
       dockerfile: apps/payment-mock/Dockerfile
     environment:
       PORT: 4004
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${PAYMENT_MOCK_HOST_PORT:-4004}:4004"]
 
   kyc-api:
@@ -93,7 +93,7 @@ services:
     environment:
       PORT: 4005
       KYC_API_KEY: ${KYC_API_KEY:-local-only-kyc-key}
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${KYC_API_HOST_PORT:-4005}:4005"]
 
   bff:
@@ -103,7 +103,7 @@ services:
     environment:
       PORT: 4001
       POKEMART_API_BASE_URL: http://pokemart-api:4000
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${BFF_HOST_PORT:-4001}:4001"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4001/ready"]
@@ -140,7 +140,7 @@ services:
       dockerfile: apps/shipping-mock/Dockerfile
     environment:
       PORT: 4002
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${SHIPPING_MOCK_HOST_PORT:-4002}:4002"]
 
   shipping-worker:
@@ -165,7 +165,7 @@ services:
       PAYMENT_BASE_URL: http://payment-mock:4004
       PAYMENT_POLL_INTERVAL_MS: 60000
       METRICS_PORT: 4010
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     depends_on:
       mysql:
         condition: service_healthy
@@ -202,7 +202,7 @@ services:
       dockerfile: apps/notification-provider-mock/Dockerfile
     environment:
       PORT: 4007
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${NOTIFICATION_PROVIDER_HOST_PORT:-4007}:4007"]
 
   # Relay (outbox -> RabbitMQ) and inbox consumer (RabbitMQ -> inbox, provider) in one process.
@@ -235,7 +235,7 @@ services:
       NOTIFY_TTL_SHIPMENT_FAILED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
       NOTIFY_TTL_TOPUP_COMPLETED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
       NOTIFY_TTL_TOPUP_FAILED_SECONDS: ${NOTIFY_TTL_SECONDS:-10}
-      LOKI_URL: http://loki:3100
+      LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${NOTIFICATION_SERVICE_HOST_PORT:-4006}:4006"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:4006/health"] # busybox wget: the Alpine image has no curl
