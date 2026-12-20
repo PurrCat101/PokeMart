@@ -390,7 +390,7 @@ export function Queue({ admin = false, open: expanded = false, bare = false }: {
             {admin && (
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm text-fg-muted">
-                  Open a claim to review the customer's report, ask for more information or decide.
+                  Open a claim to review the customer&apos;s report, ask for more information or decide.
                 </p>
                 <Button size="sm" onClick={reload}>
                   Refresh list
