@@ -82,8 +82,10 @@ jobs:
       WEB_BASE_URL: http://localhost:4003 # Playwright must not start its own dev server; the step below serves the build
       BFF_INTERNAL_URL: http://localhost:4001
       QA_ALLURE: '1'
-      # EXPERIMENT: the core profile has no Loki, so turn the log shippers off instead of letting every service
-      # resolve the missing host `loki` once a second. An empty value is what the shippers treat as off.
+      # The core profile has no Loki, so turn the log shippers off. With the default URL every service looks up the
+      # missing host `loki` once a second; on the GitHub runner that lookup takes about 5 s (EAI_AGAIN). Those pending
+      # lookups very likely delayed pokemart-api's lookup of kyc-api past its 2000 ms timeout, which failed purchases
+      # with 503 and made the integration job run 13+ minutes. An empty value is what the shippers treat as off.
       LOKI_URL: ''
     steps:
       - uses: actions/checkout@v4
@@ -129,15 +131,6 @@ jobs:
           done
           cat web.log
           exit 1
-
-      # TEMPORARY diagnostics: why does pokemart-api sometimes miss its 2000 ms KYC timeout on this runner?
-      # Remove this step, .github/ci-probe.sh and the ci-diagnostics path below once the cause is known.
-      - name: Diagnostics - baseline and background sampler
-        continue-on-error: true
-        run: |
-          mkdir -p ci-diagnostics
-          bash .github/ci-probe.sh once | tee ci-diagnostics/baseline.log
-          nohup bash .github/ci-probe.sh > ci-diagnostics/probe.log 2>&1 &
 
       # Every suite step uses `!cancelled()`, so one failing suite does not hide the results of the others.
       - name: API and end-to-end suites (public BFF, internal API, journeys)
@@ -205,7 +198,6 @@ jobs:
             tests/test-results
             compose.log
             web.log
-            ci-diagnostics/
           retention-days: 7
       - name: Stop the stack
         if: ${{ always() }}

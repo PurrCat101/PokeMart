@@ -59,7 +59,7 @@ services:
       KYC_BASE_URL: http://kyc-api:4005
       KYC_API_KEY: ${KYC_API_KEY:-local-only-kyc-key}
       KYC_REQUEST_TIMEOUT_MS: 2000
-      LOKI_URL: ${LOKI_URL-http://loki:3100} # Sends logs straight to Loki when the observability profile runs
+      LOKI_URL: ${LOKI_URL-http://loki:3100} # Sends logs straight to Loki when the observability profile runs. Set LOKI_URL= (empty) to turn the shippers off when Loki is not running, as CI does.
     ports: ["${POKEMART_API_HOST_PORT:-4000}:4000"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4000/ready"]
