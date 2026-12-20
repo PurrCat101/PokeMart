@@ -127,6 +127,15 @@ jobs:
           cat web.log
           exit 1
 
+      # TEMPORARY diagnostics: why does pokemart-api sometimes miss its 2000 ms KYC timeout on this runner?
+      # Remove this step, .github/ci-probe.sh and the ci-diagnostics path below once the cause is known.
+      - name: Diagnostics - baseline and background sampler
+        continue-on-error: true
+        run: |
+          mkdir -p ci-diagnostics
+          bash .github/ci-probe.sh once | tee ci-diagnostics/baseline.log
+          nohup bash .github/ci-probe.sh > ci-diagnostics/probe.log 2>&1 &
+
       # Every suite step uses `!cancelled()`, so one failing suite does not hide the results of the others.
       - name: API and end-to-end suites (public BFF, internal API, journeys)
         if: ${{ !cancelled() }}
@@ -193,6 +202,7 @@ jobs:
             tests/test-results
             compose.log
             web.log
+            ci-diagnostics/
           retention-days: 7
       - name: Stop the stack
         if: ${{ always() }}
