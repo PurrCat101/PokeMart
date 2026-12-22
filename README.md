@@ -282,7 +282,7 @@ Use `npx prettier --write <path>` for individual files. The root format command 
 
 ### Checkout and payment upgrade
 
-Apply Liquibase schema change 008 before starting the updated API. Deploy payment-mock with the API.
+Use [baseline v2 or upgrade through change 008](database/README.md#baseline-v2) before starting the API. Deploy payment-mock with the API.
 Existing cards from the in-memory mock need to be saved once more. Keep the mock's optional
 `MOCK_CARD_KEY` stable across restarts. Only test cards are supported. Payment history in the mock remains in memory.
 

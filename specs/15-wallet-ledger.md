@@ -14,8 +14,8 @@
 |---|---|
 | [createPurchase และ createCheckout](../apps/pokemart-api/src/index.ts) ต่างหัก user_wallet เอง | ทั้งสองเรียกฟังก์ชันบันทึกยอดขายและหักเงินชุดเดียวกันบน connection ของธุรกรรมเดิม |
 | [finalizeTopUp](../apps/pokemart-api/src/payments.ts) ใช้ร่วมกันโดย API และ Worker | เพิ่มรายการเครดิตเมื่อเปลี่ยนเข้า COMPLETED ครั้งแรกเท่านั้น ไม่บันทึก PENDING, UNKNOWN หรือ FAILED เป็นเงินเข้า |
-| [migration 008](../database/migrations/008_unify_orders_shipments_inventory.sql) บังคับ total_price = unit_price × quantity | รักษาข้อกำหนดและยอดก่อนลด เพิ่มส่วนลดและยอดสุทธิแยกตามบรรทัด |
-| [migration 011](../database/migrations/011_create_checkouts.sql) เก็บ response_json เพื่อ replay | อย่าแก้ JSON เก่าและอย่าคำนวณราคาใหม่ตอน replay |
+| [schema](../database/schema/001_create_shop_tables.sql) บังคับ total_price = unit_price × quantity | รักษาข้อกำหนดและยอดก่อนลด เพิ่มส่วนลดและยอดสุทธิแยกตามบรรทัด |
+| [schema](../database/schema/001_create_shop_tables.sql) เก็บ response_json เพื่อ replay | อย่าแก้ JSON เก่าและอย่าคำนวณราคาใหม่ตอน replay |
 | [ตัวสร้างข้อความ](../apps/notification-service/src/envelope.ts) อ่าน order.placed.data.totalPrice | ส่งยอดสุทธิในฟิลด์นี้และแนบ subtotal กับ discountTotal ตั้งแต่เปิดส่วนลด ตรวจผู้บริโภค event ก่อนปล่อย |
 
 ## DB ที่เสนอ
