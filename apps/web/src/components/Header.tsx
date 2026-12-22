@@ -42,6 +42,7 @@ export function Header({
 }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
+  const visibleTabs = user ? TABS : TABS.filter(({ id }) => id !== "orders");
   const activeTab = pathname.startsWith("/orders") ? "orders" : pathname.startsWith("/profile") ? null : "catalog";
 
   return (
@@ -71,7 +72,7 @@ export function Header({
 
           {/* Primary navigation (desktop) */}
           <nav aria-label="Primary" className="ml-4 hidden h-full items-stretch gap-1 md:flex">
-            {TABS.map(({ id, href, label, Icon }) => {
+            {visibleTabs.map(({ id, href, label, Icon }) => {
               const active = activeTab === id;
               return (
                 <Link
@@ -145,9 +146,9 @@ export function Header({
       {/* Primary navigation (mobile): bottom tab bar, icon + label */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-flow-col auto-cols-fr border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {TABS.map(({ id, href, label, Icon }) => {
+        {visibleTabs.map(({ id, href, label, Icon }) => {
           const active = activeTab === id;
           return (
             <Link

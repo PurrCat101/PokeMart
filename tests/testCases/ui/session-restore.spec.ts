@@ -20,6 +20,23 @@ async function signOut(page: import('@playwright/test').Page): Promise<void> {
 }
 
 test.describe('AUTH-RF browser session', () => {
+  test('My Purchases appears only while signed in on desktop and mobile', async ({ page }) => {
+    await page.goto('/orders');
+    await expect(page.getByTestId('purchases-auth-required')).toBeVisible();
+    const purchaseTabs = page.getByTestId(/^nav-orders(-mobile)?$/);
+    await expect(purchaseTabs).toHaveCount(0);
+
+    await signIn(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByTestId('nav-orders')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('nav-orders-mobile')).toBeVisible();
+
+    await signOut(page);
+    await expect(purchaseTabs).toHaveCount(0);
+    await expect(page.getByTestId('nav-catalog-mobile')).toBeVisible();
+  });
+
   test('AUTH-RF-13 a reload restores the signed-in session from the refresh cookie, without a token in localStorage', async ({ page }) => {
     await signIn(page);
 
