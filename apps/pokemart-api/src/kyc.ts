@@ -1,5 +1,6 @@
 import { AppError } from './ledger.js';
-import { Row, pool, log } from './http-support.js';
+import { log } from './logger.js';
+import type { Row } from './db.js';
 const kycBaseUrl = (process.env.KYC_BASE_URL ?? 'http://localhost:4005').replace(/\/$/, '');
 const kycApiKey = process.env.KYC_API_KEY ?? 'local-only-kyc-key';
 const kycTimeoutMs = Number(process.env.KYC_REQUEST_TIMEOUT_MS ?? 2000);
@@ -31,21 +32,16 @@ export async function fetchKyc(userId: string): Promise<Kyc> {
     clearTimeout(timer);
   }
 }
-// Pre-fetches the caller's KYC level only when the listing needs one, so NONE-level products keep working while
-// KYC is down (fail closed only above NONE). The failure is deferred so earlier checks (duplicate, 404, not-for-sale)
-// keep their documented order; call the returned function at the KYC step inside the transaction.
-export async function prefetchKyc(
-  listingSql: string,
-  listingId: number,
+// Every purchase looks the account up, because an account under review cannot buy anything. Level-0 listings still
+// fail open when KYC is down (nothing to enforce); listings above 0 fail closed. The failure is deferred so earlier
+// checks (duplicate, 404, not-for-sale) keep their documented order: call the returned function at the KYC step.
+export async function kycGateFor(
   userId: string,
+  required: number,
+  lookup: (userId: string) => Promise<Kyc> = fetchKyc,
 ): Promise<() => Kyc | null> {
-  const [rows] = await pool.query(listingSql, [listingId]);
-  const required = Number((rows as Row[])[0]?.required ?? 0);
-  // Every purchase looks the account up, because an account under review cannot buy anything. Level-0 listings
-  // still fail open when KYC is down (nothing to enforce); listings above 0 fail closed. Errors are deferred so
-  // earlier checks (duplicate, 404, not-for-sale) keep their documented order.
   try {
-    const kyc = await fetchKyc(userId);
+    const kyc = await lookup(userId);
     return () => kyc;
   } catch (error) {
     return required === 0

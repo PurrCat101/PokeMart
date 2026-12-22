@@ -3,10 +3,14 @@ import { Express, NextFunction, Request, Response } from 'express';
 import { AppError } from './ledger.js';
 import { price } from './pricing.js';
 import { validUuid, parseCheckout } from './checkout-contract.js';
-import { Row, pool, pageParams, userId } from './http-support.js';
-import { authenticate } from './auth.js';
+import { pool } from './db.js';
+import { pageParams, userId } from './http-support.js';
+import { authenticate } from './auth/index.js';
 import { fetchKyc } from './kyc.js';
-import { asPurchase, PURCHASE_SELECT, createPurchase, createCheckout } from './purchase-service.js';
+import { transaction } from './commerce.js';
+import { asPurchase, createPurchaseService } from './purchase-service.js';
+import * as repository from './purchase-repository.js';
+const { createPurchase, createCheckout } = createPurchaseService({ pool });
 export function registerPurchaseRoutes(app: Express) {
   app.get('/pokemart/v1/purchases', authenticate, async (req, res, next) => {
     try {
@@ -17,22 +21,8 @@ export function registerPurchaseRoutes(app: Express) {
         throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [
           { field: 'kind', message: 'must be POKEMON or ITEM' },
         ]);
-      const filter = kind === undefined ? '' : ' AND p.kind=?';
-      const filterValues = kind === undefined ? [] : [kind];
-      const [countRows] = await pool.query(
-        `SELECT COUNT(*) AS count FROM purchases p WHERE p.user_id=?${filter}`,
-        [id, ...filterValues],
-      );
-      const [rows] = await pool.query(
-        `${PURCHASE_SELECT} WHERE p.user_id=?${filter} ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
-        [id, ...filterValues, limit, offset],
-      );
-      res.json({
-        count: Number((countRows as Row[])[0].count),
-        limit,
-        offset,
-        results: (rows as Row[]).map(asPurchase),
-      });
+      const { count, rows } = await repository.listPurchases(pool, id, kind, limit, offset);
+      res.json({ count, limit, offset, results: rows.map(asPurchase) });
     } catch (error) {
       next(error);
     }
@@ -45,9 +35,9 @@ export function registerPurchaseRoutes(app: Express) {
         throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [
           { field: 'id', message: 'must be a UUID' },
         ]);
-      const [rows] = await pool.query(`${PURCHASE_SELECT} WHERE p.user_id=? AND p.id=?`, [id, purchaseId]);
-      if (!(rows as Row[]).length) throw new AppError(404, 'PURCHASE_NOT_FOUND', 'Purchase not found');
-      res.json(asPurchase((rows as Row[])[0]));
+      const row = await repository.findPurchase(pool, id, purchaseId);
+      if (!row) throw new AppError(404, 'PURCHASE_NOT_FOUND', 'Purchase not found');
+      res.json(asPurchase(row));
     } catch (error) {
       next(error);
     }
@@ -64,15 +54,11 @@ export function registerPurchaseRoutes(app: Express) {
             { field: 'id', message: 'must be a UUID' },
           ]);
         }
-        const [purchaseRows] = await pool.query('SELECT id FROM purchases WHERE user_id=? AND id=?', [
-          id,
-          purchaseId,
-        ]);
-        if (!(purchaseRows as Row[]).length) {
+        if (!(await repository.ownsPurchase(pool, id, purchaseId))) {
           throw new AppError(404, 'PURCHASE_NOT_FOUND', 'Purchase not found');
         }
-        const [shipmentRows] = await pool.query('SELECT * FROM shipments WHERE purchase_id=?', [purchaseId]);
-        if (!(shipmentRows as Row[]).length) {
+        const s = await repository.findShipment(pool, purchaseId);
+        if (!s) {
           // Legacy or missing shipment row fallback
           return res.json({
             purchaseId,
@@ -86,7 +72,6 @@ export function registerPurchaseRoutes(app: Express) {
             updatedAt: new Date().toISOString(),
           });
         }
-        const s = (shipmentRows as Row[])[0];
         res.json({
           purchaseId: s.purchase_id,
           orderStatus: 'ORDER_PLACED',
@@ -119,15 +104,10 @@ export function registerPurchaseRoutes(app: Express) {
     const { lines } = parseCheckout({ ...req.body, checkoutId: crypto.randomUUID() });
     const user = userId(res);
     const kyc = await fetchKyc(user).catch(() => null);
-    const { transaction } = await import('./commerce.js');
     res.json(await transaction(pool, (db) => price(db, user, lines, kyc, req.body)));
   });
   app.get('/pokemart/v1/checkouts/:id', authenticate, async (req, res) => {
-    const [records] = await pool.query('SELECT response_json FROM checkouts WHERE id=? AND user_id=?', [
-      req.params.id,
-      userId(res),
-    ]);
-    const stored = (records as Row[])[0]?.response_json;
+    const stored = await repository.findCheckoutResponse(pool, String(req.params.id), userId(res));
     if (!stored) throw new AppError(404, 'CHECKOUT_NOT_FOUND', 'Checkout not found');
     res.json(stored);
   });

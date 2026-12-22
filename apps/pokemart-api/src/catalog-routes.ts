@@ -1,8 +1,9 @@
 import { Express } from 'express';
 import { AppError } from './ledger.js';
 import { positiveInt } from './checkout-contract.js';
-import { Row, pool, pageParams, userId } from './http-support.js';
-import { authenticate } from './auth.js';
+import { Row, pool } from './db.js';
+import { pageParams, userId } from './http-support.js';
+import { authenticate } from './auth/index.js';
 function pokemonId(value: string): number {
   if (!/^[1-9]\d*$/.test(value))
     throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [

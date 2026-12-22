@@ -3,6 +3,7 @@
 import { Card, Field, inputClass, cardLabel } from './fields';
 import React, { useState } from 'react';
 import { writeStored } from '../../lib/safe-storage';
+import { isUncertainTopUp } from '../../lib/payment-outcome';
 import { useApp } from '../../contexts/AppContext';
 import { ApiError, api } from '../../lib/api';
 import { Alert, Button, Modal, ModalHeader, cx, money } from '../../components/ui';
@@ -150,12 +151,7 @@ export function TopUp({
       // Declines and failures are reported in the drawer, after the code step, so the trainer can change the card there.
       setStep('amount');
       setOtp('');
-      if (
-        !(err instanceof ApiError) ||
-        err.status === 0 ||
-        err.status >= 500 ||
-        err.code === 'TOP_UP_DUPLICATE'
-      ) {
+      if (!(err instanceof ApiError) || isUncertainTopUp(err)) {
         track(topUpId);
         return;
       }

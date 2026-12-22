@@ -1,29 +1,6 @@
 import crypto from 'node:crypto';
-import mysql from 'mysql2/promise';
 import { Request, Response } from 'express';
 import { AppError } from './ledger.js';
-export type Row = Record<string, any>;
-export const serviceName = 'pokemart-api';
-export const pool = mysql.createPool({
-  host: process.env.MYSQL_HOST ?? 'localhost',
-  port: Number(process.env.MYSQL_PORT ?? 3306),
-  user: process.env.MYSQL_USER ?? 'pokemart_user',
-  password: process.env.MYSQL_PASSWORD ?? 'change_me_for_local_development',
-  database: process.env.MYSQL_DATABASE ?? 'pokemart_lab',
-  waitForConnections: true,
-  connectionLimit: 10,
-  timezone: 'Z',
-});
-export function log(fields: Record<string, unknown>) {
-  console.log(
-    JSON.stringify({
-      timestamp: new Date().toISOString(),
-      service: serviceName,
-      environment: process.env.NODE_ENV ?? 'development',
-      ...fields,
-    }),
-  );
-}
 export function pageParams(req: Request, extraAllowed: string[] = []): { limit: number; offset: number } {
   const allowed = new Set(['limit', 'offset', ...extraAllowed]);
   const unknown = Object.keys(req.query).find((key) => !allowed.has(key));

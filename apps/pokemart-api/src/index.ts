@@ -5,8 +5,10 @@ import { installLogShipper } from './log-shipper.js';
 import express, { NextFunction, Request, Response } from 'express';
 import { AppError } from './ledger.js';
 import { validUuid } from './checkout-contract.js';
-import { requestId, Row, serviceName, pool, log, userId, isDuplicateEntry } from './http-support.js';
-import { authenticate, registerAuthRoutes } from './auth.js';
+import { Row, pool } from './db.js';
+import { serviceName, log } from './logger.js';
+import { requestId, userId, isDuplicateEntry } from './http-support.js';
+import { authenticate, registerAuthRoutes } from './auth/index.js';
 import { registerCatalogRoutes } from './catalog-routes.js';
 import { registerPurchaseRoutes } from './purchase-routes.js';
 import { registerInboxRoutes } from './inbox-routes.js';
@@ -97,7 +99,7 @@ registerWalletRoutes(app, pool, authenticate, userId, validUuid, isDuplicateEntr
 
 app.use('/pokemart/v1', commerceRoutes(pool, authenticate));
 
-app.use((error: any, req: Request, res: Response, _next: NextFunction) => {
+app.use((error: Error & { type?: string }, req: Request, res: Response, _next: NextFunction) => {
   const appError =
     error instanceof AppError
       ? error

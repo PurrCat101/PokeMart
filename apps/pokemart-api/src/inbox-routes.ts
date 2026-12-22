@@ -1,8 +1,9 @@
 import { Express } from 'express';
 import { AppError } from './ledger.js';
 import { validUuid } from './checkout-contract.js';
-import { Row, pool, pageParams, userId } from './http-support.js';
-import { authenticate } from './auth.js';
+import { Row, pool } from './db.js';
+import { pageParams, userId } from './http-support.js';
+import { authenticate } from './auth/index.js';
 export function registerInboxRoutes(app: Express) {
   // Inbox (specs/13-notifications.md, section 9). Rows are written by notification-service; this API reads them, groups the
   // shipment events of one checkout into one entry (same type and group_key), and sets read_at. Every query filters by the

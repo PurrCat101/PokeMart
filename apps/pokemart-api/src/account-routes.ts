@@ -1,17 +1,20 @@
 import { Express } from 'express';
 import { AppError, transactions } from './ledger.js';
-import { Row, pool, userId } from './http-support.js';
-import { jwtSecret, authenticate } from './auth.js';
+import type { RowDataPacket } from 'mysql2/promise';
+import { pool } from './db.js';
+import { userId } from './http-support.js';
+import { jwtSecret, authenticate } from './auth/index.js';
 import { fetchKyc, submitKyc } from './kyc.js';
+type WalletRow = RowDataPacket & { userId: string; balance: number };
 export function registerAccountRoutes(app: Express) {
   app.get('/pokemart/v1/account-info', authenticate, async (_req, res, next) => {
     try {
       const id = userId(res);
-      const [walletRows] = await pool.query(
+      const [walletRows] = await pool.query<WalletRow[]>(
         'SELECT user_id AS userId, balance FROM user_wallet WHERE user_id=?',
         [id],
       );
-      const wallet = (walletRows as Row[])[0];
+      const wallet = walletRows.at(0);
       if (!wallet) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
       // Bootstrap must survive a KYC outage: report kyc as null instead of failing sign-in.
       const kyc = await fetchKyc(id).catch(() => null);
@@ -27,11 +30,12 @@ export function registerAccountRoutes(app: Express) {
   app.get('/pokemart/v1/wallet', authenticate, async (req, res, next) => {
     try {
       const id = userId(res);
-      const [rows] = await pool.query('SELECT user_id AS userId, balance FROM user_wallet WHERE user_id=?', [
-        id,
-      ]);
-      if (!(rows as Row[]).length) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
-      res.json((rows as Row[])[0]);
+      const [rows] = await pool.query<WalletRow[]>(
+        'SELECT user_id AS userId, balance FROM user_wallet WHERE user_id=?',
+        [id],
+      );
+      if (!rows.length) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      res.json(rows[0]);
     } catch (error) {
       next(error);
     }

@@ -1,6 +1,7 @@
 import { api, ApiError, errorReference, request } from './api';
 import { PurchaseAttempts } from './purchase-attempts';
 import { browserStorage } from './safe-storage';
+import { isUncertainCheckout } from './payment-outcome';
 import { lineName, lineRequiredKyc, lineKey, verificationNameTh } from './cart';
 import type { CartItem, CheckoutFailure, CheckoutReceipt, CheckoutResponse } from '../types/api';
 async function resolveCheckout(attempt: ReturnType<PurchaseAttempts['begin']>, onSubmit: () => void) {
@@ -56,13 +57,7 @@ export async function submitCheckout(
     });
   } catch (checkoutErr) {
     // A 5xx, a timeout or a lost connection can mean the whole bag was bought. Only a clear rejection frees the id.
-    const uncertain =
-      checking ||
-      (!!id &&
-        (!(checkoutErr instanceof ApiError) ||
-          checkoutErr.status >= 500 ||
-          checkoutErr.status === 401 ||
-          checkoutErr.code === 'NETWORK_ERROR'));
+    const uncertain = checking || (!!id && isUncertainCheckout(checkoutErr));
 
     const message =
       checkoutErr instanceof ApiError && checkoutErr.code === 'KYC_LEVEL_REQUIRED'
