@@ -768,4 +768,3 @@ npm run allure:open
 | `PUR-TX-002` | ทำให้การเขียนขั้นสุดท้ายล้ม แล้วเงิน stock และ inventory ต้องไม่เปลี่ยน |
 
 การแยก Compose project และพอร์ตสำหรับรันทั้งชุด ดู [README](../README.md#แยก-compose-project-สำหรับทดสอบ)
-
