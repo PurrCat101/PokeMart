@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../../support/fixtures/notificationFixtures';
-import { testConfig } from '../../index';
 import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/checkoutBag';
 import * as lab from '../../support/utils/notificationLab';
 

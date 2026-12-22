@@ -1,3 +1,4 @@
+import {issueCard,resolveCard} from './card-tokens.js';
 import express, { Request, Response } from 'express';
 import { installLogShipper } from './log-shipper.js';
 
@@ -11,15 +12,7 @@ const payments = new Map<string, Payment>();
 // Count actual simulated charges independently of the intent map (which overwrites duplicate keys).
 const chargeCounts = new Map<string, number>();
 const faults = new Map<string, Fault>();
-// Lab card list. Any other number that passes the Luhn check is refused at tokenization (card_not_accepted).
-// decline: the card is accepted but every charge with it is declined, so the top-up fails after the card step.
-const TEST_CARDS: Record<string, { brand: string; decline: boolean }> = {
-  '4242424242424242': { brand: 'visa', decline: false },
-  '5555555555554444': { brand: 'mastercard', decline: false },
-  '4000000000000002': { brand: 'visa', decline: true },
-};
-type PaymentMethod = { id: string; brand: string; last4: string; decline: boolean };
-const paymentMethods = new Map<string, PaymentMethod>();
+
 
 function passesLuhn(digits: string): boolean {
   let sum = 0; let double = false;
@@ -76,11 +69,9 @@ app.post('/v1/payment_methods', (req: Request, res: Response) => {
   if (!/^\d{13,19}$/.test(number) || !passesLuhn(number)) return res.status(400).json({ error: { type: 'invalid_request_error', code: 'incorrect_number' } });
   const month = Number(body.exp_month); const year = Number(body.exp_year);
   if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 2000) return res.status(400).json({ error: { type: 'invalid_request_error', code: 'invalid_expiry' } });
-  const card = TEST_CARDS[number];
+  const card = issueCard(number);
   if (!card) return res.status(402).json({ error: { type: 'card_error', code: 'card_not_accepted' } });
-  const id = `pm_${crypto.randomUUID().replaceAll('-', '')}`;
-  paymentMethods.set(id, { id, brand: card.brand, last4: number.slice(-4), decline: card.decline });
-  return res.status(201).json({ id, object: 'payment_method', brand: card.brand, last4: number.slice(-4) });
+  return res.status(201).json(card);
 });
 
 app.post('/v1/payment_intents', async (req: Request, res: Response) => {
@@ -94,7 +85,7 @@ app.post('/v1/payment_intents', async (req: Request, res: Response) => {
     return res.json({ id: existing.id, object: 'payment_intent', status: existing.status, amount: existing.amount, currency: existing.currency });
   }
   // Without a payment_method the charge uses the default success behaviour (direct provider checks and older callers).
-  const method = typeof body.payment_method === 'string' ? paymentMethods.get(body.payment_method) : undefined;
+  const method = typeof body.payment_method === 'string' ? resolveCard(body.payment_method) : undefined;
   if (body.payment_method !== undefined && !method) return res.status(400).json({ error: { type: 'invalid_request_error', code: 'resource_missing' } });
   const fault = faults.get(key) ?? (method?.decline ? 'decline' : undefined); faults.delete(key);
   res.locals.fault = fault;

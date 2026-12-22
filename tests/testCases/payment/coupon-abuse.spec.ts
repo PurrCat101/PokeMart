@@ -5,7 +5,6 @@ import { test, expect, unchanged, grantFor, at, type Json } from '../../support/
 import { newCheckoutId, state } from '../../support/utils/checkoutBag';
 import { RowDataPacket } from 'mysql2';
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext } from '@playwright/test';
 
 // ---------------------------------------------------------------- time boundaries
 

@@ -27,14 +27,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Typecheck services
-        run: |
-          for app in bff pokemart-api payment-mock kyc-api shipping-mock notification-service notification-provider-mock web; do
-            echo "== apps/$app"
-            npx tsc --noEmit -p apps/$app/tsconfig.json
-          done
-      - name: Typecheck tests
-        run: npx tsc --noEmit -p tests/tsconfig.json
+      - run: npm run typecheck
+      - run: npm run lint:services
+      - run: npm run test:unit
       - name: Lint web
         run: npm run lint:web
 

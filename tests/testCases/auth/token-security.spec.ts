@@ -1,21 +1,19 @@
 import { expect, test } from '../../support/fixtures/kycFixtures';
 import { testConfig } from '../../index';
 import { kycUsers } from '../../support/data/kycUsers';
-import crypto from 'crypto';
 import type { APIRequestContext } from '@playwright/test';
 
 /**
  * TOKEN SECURITY TESTS
  *
  * Verify JWT authentication cannot be bypassed by:
- * - Using expired tokens
  * - Tampering with JWT payload
  * - Reusing tokens after logout
  * - Using invalid signatures
  */
 
-test.describe('TOKEN-001: Expired Token Rejection', () => {
-  test('expired access token is rejected with 401 UNAUTHORIZED', async ({ playwright, kycAdmin }) => {
+test.describe('TOKEN-001: Access token lifetime', () => {
+  test('fresh access token has a future expiry and opens account info', async ({ playwright, kycAdmin }) => {
     const user = kycUsers['none-pokemon'];
 
     // Create a legitimate login first
@@ -33,24 +31,7 @@ test.describe('TOKEN-001: Expired Token Rejection', () => {
       const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
       expect(payload.exp).toBeDefined();
 
-      // Craft an expired token by creating one with exp in the past
-      const header = JSON.stringify({ alg: 'HS256', typ: 'JWT' });
-      const expiredPayload = JSON.stringify({
-        iss: payload.iss,
-        aud: payload.aud,
-        sub: payload.sub,
-        iat: Math.floor(Date.now() / 1000) - 3600, // 1 hour ago
-        exp: Math.floor(Date.now() / 1000) - 1800, // 30 mins ago, definitely expired
-      });
-
-      const headerB64 = Buffer.from(header).toString('base64url');
-      const payloadB64 = Buffer.from(expiredPayload).toString('base64url');
-      const unsigned = `${headerB64}.${payloadB64}`;
-
-      // We can't sign it without the secret, so just verify that:
-      // 1. Properly formatted but expired token would be rejected
-      // Test uses the real token but with time manipulation would be better with mock clock
-      // For now, verify the server checks exp field by examining token structure
+      expect(payload.exp).toBeGreaterThan(Math.floor(Date.now()/1000));
 
       const authContext = await playwright.request.newContext({
         baseURL: testConfig.bffBaseUrl,

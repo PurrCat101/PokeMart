@@ -8,7 +8,8 @@ import { testConfig } from '../../index';
 
 async function signIn(page: Page) {
   await page.addInitScript(() => {
-    localStorage.removeItem('pokemart_cart');
+    if (!sessionStorage.getItem('retry-test-ready')) localStorage.removeItem('pokemart_cart');
+    sessionStorage.setItem('retry-test-ready','yes');
     localStorage.removeItem('pokemart_token');
   });
   await page.goto('/');
@@ -144,4 +145,31 @@ test('UI-RETRY-003 a 503 on checkout keeps the checkoutId and shows the referenc
 
   expect(sent).toHaveLength(2);
   expect(sent[1]).toBe(sent[0]);
+});
+
+test('UI-RETRY-004 reload checks the committed order without charging again', async ({ page }) => {
+  await signIn(page);
+  let sent = 0;
+  let checkoutId = '';
+  const purchaseId = '22222222-2222-4222-8222-222222222222';
+  const pokemonId = await openCheckoutWithFirstInStockPokemon(page);
+  await page.route('**/api/checkouts', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent++;
+    checkoutId = route.request().postDataJSON().checkoutId;
+    await route.abort('connectionreset');
+  });
+  await page.getByTestId('checkout-confirm').click();
+  await expect(page.getByTestId('checkout-uncertain-note')).toBeVisible();
+  await page.route('**/api/checkouts/' + checkoutId, route => route.fulfill({
+    json: { checkoutId, purchases: [purchaseBody(pokemonId, purchaseId)] }
+  }));
+  await page.reload();
+  await expect(page.getByTestId('profile-menu-button')).toBeVisible();
+  await page.getByTestId('open-cart').click();
+  await page.getByTestId('cart-proceed-to-checkout').click();
+  await expect(page.getByTestId('checkout-confirm')).toContainText('Check and retry');
+  await page.getByTestId('checkout-confirm').click();
+  await expect(page.getByTestId('checkout-purchase-' + purchaseId)).toBeAttached();
+  expect(sent).toBe(1);
 });

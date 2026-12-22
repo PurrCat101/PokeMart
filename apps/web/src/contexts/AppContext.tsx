@@ -1,17 +1,18 @@
-"use client";
+'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, clearToken, errorReference, hasAccessToken, onSignedOutElsewhere, refreshSession } from "../lib/api";
-import { PurchaseAttempts } from "../lib/purchase-attempts";
-import { lineKey, lineMaxQuantity, lineRequiredKyc, normalizeCart, verificationNameTh } from "../lib/cart";
-import type { AuthUser, CartItem, CheckoutFailure, CheckoutLineRequest, CheckoutReceipt, KycStatus, WalletData } from "../types/api";
-import { Header } from "../components/Header";
-import { CartDrawer } from "../components/CartDrawer";
-import { KycBanner } from "../components/KycBanner";
-import { KycPromptModal } from "../components/KycPromptModal";
-import { KycVerificationView } from "../components/KycVerificationView";
-import { LoginModal } from "../components/LoginModal";
-import { SessionBanner } from "../components/SessionBanner";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api, ApiError, clearToken, hasAccessToken, onSignedOutElsewhere, refreshSession } from '../lib/api';
+import { submitCheckout } from '../lib/checkout';
+import { Alert, Button } from '../components/ui';
+import { lineKey, lineMaxQuantity, normalizeCart } from '../lib/cart';
+import type { AuthUser, CartItem, KycStatus, WalletData } from '../types/api';
+import { Header } from '../components/Header';
+import { CartDrawer } from '../components/CartDrawer';
+import { KycBanner } from '../components/KycBanner';
+import { KycPromptModal } from '../components/KycPromptModal';
+import { KycVerificationView } from '../components/KycVerificationView';
+import { LoginModal } from '../components/LoginModal';
+import { SessionBanner } from '../components/SessionBanner';
 
 interface AppState {
   user: AuthUser | null;
@@ -38,13 +39,12 @@ const AppContext = createContext<AppState | null>(null);
 
 export function useApp(): AppState {
   const value = useContext(AppContext);
-  if (!value) throw new Error("useApp must be used inside <AppProvider>");
+  if (!value) throw new Error('useApp must be used inside <AppProvider>');
   return value;
 }
 
 /** Session, bag, checkout, login and verification, plus the header and modals around every page. */
 export function AppProvider({ children }: { children: React.ReactNode }) {
-
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   // Set when the saved sign-in could not be checked because the service was unavailable (not a 401).
@@ -64,45 +64,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isVerifying, setIsVerifying] = useState(false);
   // Which account dismissed the "verify your identity" popup this session.
   const [kycPromptDismissedFor, setKycPromptDismissedFor] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : sessionStorage.getItem("pokemart_kyc_prompt_dismissed"),
+    typeof window === 'undefined' ? null : sessionStorage.getItem('pokemart_kyc_prompt_dismissed'),
   );
-
-  // One purchaseId per bag line until its outcome is known, so a retry after a lost answer cannot charge twice.
-  const purchaseAttempts = useRef(new PurchaseAttempts());
 
   // Load the bag from localStorage after mount, so server and client markup match.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("pokemart_cart");
-      if (stored) {
-        // Bags saved before items existed have no `kind`; normalizeCart treats those as Pokemon.
-        setCart(normalizeCart(JSON.parse(stored)));
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const stored = localStorage.getItem('pokemart_cart');
+        if (stored) {
+          // Bags saved before items existed have no `kind`; normalizeCart treats those as Pokemon.
+          setCart(normalizeCart(JSON.parse(stored)));
+        }
+      } catch {
+        // ignore JSON parse error
       }
-    } catch {
-      // ignore JSON parse error
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const saveCart = (newCart: CartItem[]) => {
     setCart(newCart);
     try {
-      localStorage.setItem("pokemart_cart", JSON.stringify(newCart));
+      localStorage.setItem('pokemart_cart', JSON.stringify(newCart));
     } catch {
       // ignore storage quota error
     }
   };
 
+  const [staleFor, setStaleFor] = useState<string | null>(null);
   const refreshAccount = useCallback(async () => {
     const account = await api.getAccountInfo();
     setWallet(account.wallet);
     setKyc(account.kyc);
+    setStaleFor(null);
   }, []);
+  async function refreshAfterCheckout() {
+    try {
+      await refreshAccount();
+    } catch {
+      setStaleFor(user?.userId ?? null);
+    }
+  }
 
   const syncSession = useCallback(async () => {
     try {
       // No access token in memory (fresh page load): try to restore the session from the refresh cookie first.
       if (!hasAccessToken() && !(await refreshSession())) {
-        throw new ApiError(401, "UNAUTHORIZED", "Please sign in to continue.", undefined, [], false);
+        throw new ApiError(401, 'UNAUTHORIZED', 'Please sign in to continue.', undefined, [], false);
       }
       const account = await api.getAccountInfo();
       setUser(account.user);
@@ -128,25 +141,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void syncSession();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void syncSession();
+    });
+    return () => {
+      active = false;
+    };
   }, [syncSession]);
 
   // Another tab signed out: drop the signed-in state here too.
-  useEffect(() => onSignedOutElsewhere(() => {
-    setUser(null);
-    setWallet(null);
-    setKyc(null);
-    setSessionError(null);
-  }), []);
-
-  const lineName = (line: CartItem) => (line.kind === "pokemon" ? line.item.pokemon.name : line.item.name.replaceAll("-", " "));
+  useEffect(
+    () =>
+      onSignedOutElsewhere(() => {
+        setUser(null);
+        setWallet(null);
+        setKyc(null);
+        setSessionError(null);
+      }),
+    [],
+  );
 
   const addLine = (line: CartItem) => {
     const key = lineKey(line);
     const max = lineMaxQuantity(line);
     const existing = cart.find((c) => lineKey(c) === key);
     const updatedCart: CartItem[] = existing
-      ? cart.map((c) => (lineKey(c) === key ? { ...c, quantity: Math.min(c.quantity + line.quantity, max) } : c))
+      ? cart.map((c) =>
+          lineKey(c) === key ? { ...c, quantity: Math.min(c.quantity + line.quantity, max) } : c,
+        )
       : [...cart, { ...line, quantity: Math.min(line.quantity, max) }];
 
     saveCart(updatedCart);
@@ -158,7 +181,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const key = lineKey(line);
-    saveCart(cart.map((c) => (lineKey(c) === key ? { ...c, quantity: Math.min(quantity, lineMaxQuantity(c)) } : c)));
+    saveCart(
+      cart.map((c) => (lineKey(c) === key ? { ...c, quantity: Math.min(quantity, lineMaxQuantity(c)) } : c)),
+    );
   };
 
   const removeFromCart = (line: CartItem) => {
@@ -179,7 +204,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const handleLogin = async (credentials: { email: string; password: string }) => {
     const res = await api.login(credentials);
-    purchaseAttempts.current.clear(); // ids belong to one account
     setUser(res.user);
     const account = await api.getAccountInfo();
     setWallet(account.wallet);
@@ -193,63 +217,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const handleLogout = () => {
     void api.logout();
-    purchaseAttempts.current.clear();
     setUser(null);
     setWallet(null);
     setKyc(null);
   };
 
-  // Buys the whole bag in one request, so it is all-or-nothing: either every line is bought, or none is and the
-  // wallet, stock and inventory are untouched. One checkoutId per bag is kept across uncertain tries, so a retry
-  // after a lost answer gets the stored result back instead of buying the bag twice.
-  const executeCheckout = async (lines: CartItem[], onProgress: (current: number, total: number, itemName: string) => void, quote?:{quoteId:string;couponCode?:string}) => {
-    const completed: CheckoutReceipt[] = [];
-    const errors: CheckoutFailure[] = [];
-    onProgress(1, 1, "your cart");
-
-    const { checkoutId } = purchaseAttempts.current.begin(lines);
-    try {
-      const result = await api.createCheckout(
-        checkoutId,
-        lines.map((line) => ({
-          ...(line.kind === "pokemon" ? { pokemonId: line.item.pokemon.id } : { itemId: line.item.id }),
-          quantity: line.quantity,
-        })) as CheckoutLineRequest[], quote,
-      );
-      // The server returns one purchase per line, in the order of the bag it first received.
-      result.purchases.forEach((purchase, i) => {
-        const line = lines.find((l) => (purchase.kind === "POKEMON" ? l.kind === "pokemon" && l.item.pokemon.id === purchase.pokemon?.id : l.kind === "item" && l.item.id === purchase.item?.id)) ?? lines[i];
-        completed.push({
-          purchaseId: purchase.purchaseId,
-          kind: line.kind,
-          name: (line.kind === "pokemon" ? purchase.pokemon?.name : purchase.item?.name.replaceAll("-", " ")) ?? lineName(line),
-          quantity: purchase.quantity,
-          totalPrice: purchase.pricing.netAmount ?? purchase.pricing.totalPrice,
-        });
-      });
-      purchaseAttempts.current.settle(lines);
-    } catch (checkoutErr) {
-      // A 5xx, a timeout or a lost connection can mean the whole bag was bought. Only a clear rejection frees the id.
-      const uncertain = checkoutErr instanceof ApiError && (checkoutErr.status >= 500 || checkoutErr.code === "NETWORK_ERROR");
-      if (!uncertain) purchaseAttempts.current.settle(lines);
-
-      const message =
-        checkoutErr instanceof ApiError && checkoutErr.code === "KYC_LEVEL_REQUIRED"
-          ? `ต้อง${verificationNameTh(Math.max(...lines.map(lineRequiredKyc)))}ก่อนจึงจะซื้อได้`
-          : checkoutErr instanceof Error && checkoutErr.message
-            ? checkoutErr.message
-            : "Order rejected by server.";
-      // Nothing was bought, so every line fails together with the same reason.
-      lines.forEach((line) => errors.push({ key: lineKey(line), name: lineName(line), error: message, reference: errorReference(checkoutErr), uncertain }));
-    }
-
-    try {
-      const account = await api.getAccountInfo();
-      setWallet(account.wallet);
-      setKyc(account.kyc);
-    } catch {
-      // ignore
-    }
+  const executeCheckout = async (
+    lines: CartItem[],
+    onProgress: (current: number, total: number, itemName: string) => void,
+    quote?: { quoteId: string; couponCode?: string },
+  ) => {
+    if (!user) throw new Error('Please sign in');
+    const { completed, errors } = await submitCheckout(user.userId, lines, onProgress, quote);
+    await refreshAfterCheckout();
     if (completed.length > 0) setPurchaseVersion((n) => n + 1);
 
     // Remove successfully purchased lines from the bag (a no-op for "Buy now" lines)
@@ -269,12 +249,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [cart]);
 
   const needsVerificationPrompt =
-    !!user && kyc?.status === "ACTIVE" && kyc.level === 0 && kycPromptDismissedFor !== user.userId && !isVerifying && !isLoginOpen && checkoutLines === null;
+    !!user &&
+    kyc?.status === 'ACTIVE' &&
+    kyc.level === 0 &&
+    kycPromptDismissedFor !== user.userId &&
+    !isVerifying &&
+    !isLoginOpen &&
+    checkoutLines === null;
   const dismissKycPrompt = () => {
     if (!user) return;
     setKycPromptDismissedFor(user.userId);
     try {
-      sessionStorage.setItem("pokemart_kyc_prompt_dismissed", user.userId);
+      sessionStorage.setItem('pokemart_kyc_prompt_dismissed', user.userId);
     } catch {
       // ignore storage errors
     }
@@ -318,8 +304,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         />
 
         {/* pb-24 clears the fixed mobile tab bar */}
-        <main id="main" tabIndex={-1} data-testid="app-main" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 outline-none sm:px-6 md:pb-10 lg:px-8">
-          {sessionError && <SessionBanner reference={sessionError.reference} onRetry={() => void syncSession()} />}
+        <main
+          id="main"
+          tabIndex={-1}
+          data-testid="app-main"
+          className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 outline-none sm:px-6 md:pb-10 lg:px-8"
+        >
+          {user && staleFor === user.userId && (
+            <Alert
+              tone="warn"
+              title="Wallet balance may be out of date"
+              action={<Button onClick={refreshAfterCheckout}>Refresh balance</Button>}
+            >
+              We could not refresh your account. Check My orders for your receipt.
+            </Alert>
+          )}
+          {sessionError && (
+            <SessionBanner reference={sessionError.reference} onRetry={() => void syncSession()} />
+          )}
           {user && !showVerification && <KycBanner kyc={kyc} onRetry={() => setIsVerifying(true)} />}
 
           {showVerification ? (

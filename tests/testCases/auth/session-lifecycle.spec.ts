@@ -85,10 +85,6 @@ async function login(playwright: PlaywrightRequest, email: string): Promise<{ ap
 }
 
 /** Reads the refresh cookie the BFF stored in a context (the browser's view). */
-async function currentRefreshCookie(api: APIRequestContext): Promise<string | undefined> {
-  const state = await api.storageState();
-  return state.cookies.find((cookie) => cookie.name === REFRESH_COOKIE)?.value;
-}
 
 async function sessionRow(sessionId: string) {
   const [rows] = await db.query<any[]>(

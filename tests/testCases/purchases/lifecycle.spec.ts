@@ -1,4 +1,3 @@
-import { RowDataPacket } from 'mysql2';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
 import { restorePurchaseState, snapshotPurchaseState, PurchaseStateSnapshot } from '../../support/utils/purchaseState';

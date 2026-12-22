@@ -1,4 +1,4 @@
-import { expect, test } from '../../support/fixtures/apiFixtures';
+import { test } from '../../support/fixtures/apiFixtures';
 import { expectPublicError } from '../../support/utils/expectPublicError';
 
 const purchaseId = '00000000-0000-4000-8000-000000000001';

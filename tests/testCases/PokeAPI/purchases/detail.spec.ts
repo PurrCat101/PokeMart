@@ -1,4 +1,4 @@
-import { expect, test } from '../../../support/fixtures/apiFixtures';
+import { test } from '../../../support/fixtures/apiFixtures';
 import { expectPublicError } from '../../../support/utils/expectPublicError';
 import { internalHeaders } from '../support';
 

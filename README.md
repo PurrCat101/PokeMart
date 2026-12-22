@@ -273,3 +273,20 @@ npm run update-shipment-status -- <purchaseId> <status>
 - Database: [database/README.md](database/README.md)
 
 ที่มาข้อมูล: [PokeAPI](https://pokeapi.co/) ตรวจสอบ license/attribution ก่อนนำ snapshot ไปเผยแพร่ต่อ
+
+## Local quality checks
+
+Run `npm run typecheck`, `npm run lint:services`, `npm run lint:web` and `npm run test:unit` without the Docker stack.
+Run `npm run build` for all services and `npm run build:web` for Next.js.
+Use `npx prettier --write <path>` for individual files. The root format command rewrites all TypeScript sources.
+
+### Checkout and payment upgrade
+
+Apply Liquibase schema change 008 before starting the updated API. Deploy payment-mock with the API.
+Existing cards from the in-memory mock need to be saved once more. Keep the mock's optional
+`MOCK_CARD_KEY` stable across restarts. Only test cards are supported. Payment history in the mock remains in memory.
+
+A pending checkout is stored in local storage by account and bag. Reopen the same bag and select
+**Check and retry original order** to look up the order before sending its original quote and coupon again.
+Clearing browser storage loses this reference. Check My orders before placing another order.
+The pokeapi and UI projects cover concurrent requests and reload recovery with the running stack.

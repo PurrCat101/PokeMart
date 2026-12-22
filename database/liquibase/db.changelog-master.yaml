@@ -96,3 +96,10 @@ databaseChangeLog:
       comment: Back office accounts lab-admin-001 (ADMIN) and lab-marketing-001 (MARKETING), local lab only (seed 023)
       changes:
         - sqlFile: { path: ../seed/023_seed_admin_users.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }
+
+  - changeSet:
+      id: 008-card-fingerprint
+      context: schema
+      author: pokemart
+      changes:
+        - sqlFile: { path: ../migrations/024_card_fingerprint.sql, relativeToChangelogFile: true, splitStatements: true, endDelimiter: ";" }

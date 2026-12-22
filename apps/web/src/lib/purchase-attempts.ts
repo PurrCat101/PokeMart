@@ -1,43 +1,37 @@
-import type { CartItem } from "../types/api";
-import { lineKey } from "./cart";
+import type { CartItem, CheckoutLineRequest } from '../types/api';
+import { lineKey } from './cart';
 
-/**
- * Remembers one `checkoutId` per bag until its outcome is known.
- *
- * A checkout that ends in a 503, a timeout or a lost connection may have been committed before the
- * answer was lost. Paying again with a fresh UUID would then buy the bag twice. Re-sending the same
- * `checkoutId` with the same bag is safe: if the first try committed, the API answers with the stored
- * result (`Idempotent-Replayed: true`) and nothing is charged again; if it did not, the retry goes
- * through normally (see `specs/03-api-contract.md` section 7).
- *
- * The key is the whole bag (every line and its quantity, in any order). The API refuses a checkoutId
- * reused for a different bag (`409 CHECKOUT_ID_CONFLICT`), so a changed bag is a new purchase intent
- * and gets a new id.
- */
+export type Quote = { quoteId: string; couponCode?: string };
+type Attempt = { checkoutId: string; lines: CheckoutLineRequest[]; quote?: Quote };
+
+// Only one unresolved order per account and bag. A new quote must never replace
+// the payload of an order whose response was lost (spec 17).
 export class PurchaseAttempts {
-  private readonly ids = new Map<string, string>();
-
-  private key(lines: CartItem[]): string {
-    return lines.map((line) => `${lineKey(line)}:${line.quantity}`).sort().join("|");
+  constructor(private storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {}
+  private key(owner: string, cart: CartItem[]) {
+    return JSON.stringify(['pokemart.checkout.v1', owner, cart.map((l) => [lineKey(l), l.quantity]).sort()]);
   }
-
-  /** The checkoutId to send for this bag, and whether an earlier attempt with the same id may have committed. */
-  begin(lines: CartItem[]): { checkoutId: string; isRetry: boolean } {
-    const key = this.key(lines);
-    const existing = this.ids.get(key);
-    if (existing) return { checkoutId: existing, isRetry: true };
-    const checkoutId = crypto.randomUUID();
-    this.ids.set(key, checkoutId);
-    return { checkoutId, isRetry: false };
+  pending(owner: string, cart: CartItem[]): Attempt | null {
+    const raw = this.storage.getItem(this.key(owner, cart));
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value.checkoutId !== 'string' || !Array.isArray(value.lines))
+      throw new Error('Invalid saved checkout. Check My orders before trying again.');
+    return value;
   }
-
-  /** The outcome is known (bought, or clearly rejected): the next attempt is a new purchase intent. */
-  settle(lines: CartItem[]): void {
-    this.ids.delete(this.key(lines));
+  begin(owner: string, cart: CartItem[], quote?: Quote) {
+    const existing = this.pending(owner, cart);
+    if (existing) return { ...existing, isRetry: true };
+    const lines = cart.map((l) =>
+      l.kind === 'pokemon'
+        ? { pokemonId: l.item.pokemon.id, quantity: l.quantity }
+        : { itemId: l.item.id, quantity: l.quantity },
+    );
+    const attempt = { checkoutId: crypto.randomUUID(), lines, quote };
+    this.storage.setItem(this.key(owner, cart), JSON.stringify(attempt));
+    return { ...attempt, isRetry: false };
   }
-
-  /** Ids belong to one account; forget them on sign-in and sign-out. */
-  clear(): void {
-    this.ids.clear();
+  settle(owner: string, cart: CartItem[], id: string) {
+    if (this.pending(owner, cart)?.checkoutId === id) this.storage.removeItem(this.key(owner, cart));
   }
 }
