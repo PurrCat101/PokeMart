@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { field, type Send } from './Commerce';
+import { field, type Send } from './Resource';
 import { Button } from './ui';
 import { DateTimePicker } from './DateTimePicker';
 import { TargetPicker } from './TargetPicker';

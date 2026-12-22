@@ -1,6 +1,6 @@
 "use client";
 
-import { Queue } from "../../../components/Commerce";
+import { Queue } from "../../../components/claims/Queue";
 import { useApp } from "../../../contexts/AppContext";
 import { useStaffRole } from "../../../lib/useStaffRole";
 

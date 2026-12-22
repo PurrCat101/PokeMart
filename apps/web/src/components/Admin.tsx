@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Resource, type Send } from './Commerce';
+import { Resource, type Send } from './Resource';
 import { Button, StatusBadge, cx, money } from './ui';
 import {type Promotion,type Config, campaignPath, bangkok} from './campaign';
 import {CampaignEditor} from './CampaignEditor';

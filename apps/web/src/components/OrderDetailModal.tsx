@@ -1,4 +1,4 @@
-import { Receipt } from "./Commerce";
+import { Receipt } from "./claims/Receipt";
 import React, { useEffect, useState } from "react";
 import type { OrderRow } from "../lib/orders";
 import { AlertCircleIcon, CheckIcon, LedgerIcon, RefreshIcon } from "./icons";

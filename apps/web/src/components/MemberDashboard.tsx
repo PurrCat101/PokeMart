@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Queue, Resource } from "./Commerce";
+import { Queue } from "./claims/Queue";
+import { Resource } from "./Resource";
 import { cx, money } from "./ui";
 
 type Profile = {
