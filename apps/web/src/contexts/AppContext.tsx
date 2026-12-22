@@ -1,10 +1,10 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, clearToken, hasAccessToken, onSignedOutElsewhere, refreshSession } from '../lib/api';
-import { submitCheckout } from '../lib/checkout';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { useSession } from './useSession';
+import { useCart } from './useCart';
+import { useCheckout } from './useCheckout';
 import { Alert, Button } from '../components/ui';
-import { lineKey, lineMaxQuantity, normalizeCart } from '../lib/cart';
 import type { AuthUser, CartItem, KycStatus, WalletData } from '../types/api';
 import { Header } from '../components/Header';
 import { CartDrawer } from '../components/CartDrawer';
@@ -45,151 +45,36 @@ export function useApp(): AppState {
 
 /** Session, bag, checkout, login and verification, plus the header and modals around every page. */
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [sessionReady, setSessionReady] = useState(false);
-  // Set when the saved sign-in could not be checked because the service was unavailable (not a 401).
-  const [sessionError, setSessionError] = useState<{ reference?: string } | null>(null);
-  const [wallet, setWallet] = useState<WalletData | null>(null);
+  const {
+    user,
+    sessionReady,
+    sessionError,
+    wallet,
+    kyc,
+    setKyc,
+    refreshAccount,
+    refreshAfterCheckout,
+    syncSession,
+    staleFor,
+    login,
+    handleLogout,
+  } = useSession();
+  const { cart, saveCart, addLine, removeFromCart, updateCartQuantity, cartQuantityMap } = useCart();
+  const { checkoutLines, setCheckoutLines, purchaseVersion, executeCheckout } = useCheckout(
+    user,
+    cart,
+    saveCart,
+    refreshAfterCheckout,
+  );
   const [isLoginOpen, setIsLoginOpen] = useState(false);
 
-  const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  // null = the cart shows its list. Set to the lines being reviewed in the review-and-pay step.
-  const [checkoutLines, setCheckoutLines] = useState<CartItem[] | null>(null);
   const [buyNowAfterLogin, setBuyNowAfterLogin] = useState<CartItem | null>(null);
-  const [purchaseVersion, setPurchaseVersion] = useState(0);
-
-  // null = unknown (signed out, or the KYC service is unavailable).
-  const [kyc, setKyc] = useState<KycStatus | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   // Which account dismissed the "verify your identity" popup this session.
   const [kycPromptDismissedFor, setKycPromptDismissedFor] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : sessionStorage.getItem('pokemart_kyc_prompt_dismissed'),
   );
-
-  // Load the bag from localStorage after mount, so server and client markup match.
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      try {
-        const stored = localStorage.getItem('pokemart_cart');
-        if (stored) {
-          // Bags saved before items existed have no `kind`; normalizeCart treats those as Pokemon.
-          setCart(normalizeCart(JSON.parse(stored)));
-        }
-      } catch {
-        // ignore JSON parse error
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const saveCart = (newCart: CartItem[]) => {
-    setCart(newCart);
-    try {
-      localStorage.setItem('pokemart_cart', JSON.stringify(newCart));
-    } catch {
-      // ignore storage quota error
-    }
-  };
-
-  const [staleFor, setStaleFor] = useState<string | null>(null);
-  const refreshAccount = useCallback(async () => {
-    const account = await api.getAccountInfo();
-    setWallet(account.wallet);
-    setKyc(account.kyc);
-    setStaleFor(null);
-  }, []);
-  async function refreshAfterCheckout() {
-    try {
-      await refreshAccount();
-    } catch {
-      setStaleFor(user?.userId ?? null);
-    }
-  }
-
-  const syncSession = useCallback(async () => {
-    try {
-      // No access token in memory (fresh page load): try to restore the session from the refresh cookie first.
-      if (!hasAccessToken() && !(await refreshSession())) {
-        throw new ApiError(401, 'UNAUTHORIZED', 'Please sign in to continue.', undefined, [], false);
-      }
-      const account = await api.getAccountInfo();
-      setUser(account.user);
-      setWallet(account.wallet);
-      setKyc(account.kyc);
-      setSessionError(null);
-    } catch (err) {
-      if (err instanceof ApiError && err.status !== 401 && hasAccessToken()) {
-        // The service is unavailable, so we do not know whether the saved sign-in is still good.
-        // Keep whatever we already show; do not pretend the user signed out.
-        setSessionError({ reference: err.reference });
-      } else {
-        // 401 (expired or missing token), or nothing saved to check: signed out.
-        if (err instanceof ApiError && err.status === 401) clearToken();
-        setUser(null);
-        setWallet(null);
-        setKyc(null);
-        setSessionError(null);
-      }
-    } finally {
-      setSessionReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (active) void syncSession();
-    });
-    return () => {
-      active = false;
-    };
-  }, [syncSession]);
-
-  // Another tab signed out: drop the signed-in state here too.
-  useEffect(
-    () =>
-      onSignedOutElsewhere(() => {
-        setUser(null);
-        setWallet(null);
-        setKyc(null);
-        setSessionError(null);
-      }),
-    [],
-  );
-
-  const addLine = (line: CartItem) => {
-    const key = lineKey(line);
-    const max = lineMaxQuantity(line);
-    const existing = cart.find((c) => lineKey(c) === key);
-    const updatedCart: CartItem[] = existing
-      ? cart.map((c) =>
-          lineKey(c) === key ? { ...c, quantity: Math.min(c.quantity + line.quantity, max) } : c,
-        )
-      : [...cart, { ...line, quantity: Math.min(line.quantity, max) }];
-
-    saveCart(updatedCart);
-  };
-
-  const updateCartQuantity = (line: CartItem, quantity: number) => {
-    if (quantity <= 0) {
-      removeFromCart(line);
-      return;
-    }
-    const key = lineKey(line);
-    saveCart(
-      cart.map((c) => (lineKey(c) === key ? { ...c, quantity: Math.min(quantity, lineMaxQuantity(c)) } : c)),
-    );
-  };
-
-  const removeFromCart = (line: CartItem) => {
-    const key = lineKey(line);
-    saveCart(cart.filter((c) => lineKey(c) !== key));
-  };
 
   // "Buy now" puts the line in the cart and opens Your Cart, so the buyer reviews it before paying there.
   const buyNow = (line: CartItem) => {
@@ -203,50 +88,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogin = async (credentials: { email: string; password: string }) => {
-    const res = await api.login(credentials);
-    setUser(res.user);
-    const account = await api.getAccountInfo();
-    setWallet(account.wallet);
-    setKyc(account.kyc);
+    await login(credentials);
     if (buyNowAfterLogin) {
       addLine(buyNowAfterLogin);
       setIsCartOpen(true);
       setBuyNowAfterLogin(null);
     }
   };
-
-  const handleLogout = () => {
-    void api.logout();
-    setUser(null);
-    setWallet(null);
-    setKyc(null);
-  };
-
-  const executeCheckout = async (
-    lines: CartItem[],
-    onProgress: (current: number, total: number, itemName: string) => void,
-    quote?: { quoteId: string; couponCode?: string },
-  ) => {
-    if (!user) throw new Error('Please sign in');
-    const { completed, errors } = await submitCheckout(user.userId, lines, onProgress, quote);
-    await refreshAfterCheckout();
-    if (completed.length > 0) setPurchaseVersion((n) => n + 1);
-
-    // Remove successfully purchased lines from the bag (a no-op for "Buy now" lines)
-    if (completed.length > 0) {
-      const failedKeys = new Set(errors.map((e) => e.key));
-      const boughtKeys = new Set(lines.map(lineKey).filter((k) => !failedKeys.has(k)));
-      saveCart(cart.filter((c) => !boughtKeys.has(lineKey(c))));
-    }
-
-    return { completed, errors };
-  };
-
-  const cartQuantityMap = useMemo(() => {
-    const map = new Map<string, number>();
-    cart.forEach((c) => map.set(lineKey(c), c.quantity));
-    return map;
-  }, [cart]);
 
   const needsVerificationPrompt =
     !!user &&

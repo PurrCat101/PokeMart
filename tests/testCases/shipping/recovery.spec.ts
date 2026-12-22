@@ -1,3 +1,4 @@
+import { testConfig } from '../../index';
 import type { RowDataPacket } from 'mysql2';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
@@ -9,7 +10,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
     // No cooldown, so the test does not have to wait for the production default.
     const newRecoveryWorker = () =>
       new ShippingWorker({
-        shippingBaseUrl: 'http://localhost:4002',
+        shippingBaseUrl: testConfig.shippingMockBaseUrl,
         requestTimeoutMs: 1000,
         maxAttempts: 3,
         batchSize: 10,
@@ -132,7 +133,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
     test('17. Delivery sync rotates through shipments so none is starved by the batch limit', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
-      const narrowWorker = new ShippingWorker({ shippingBaseUrl: 'http://localhost:4002', requestTimeoutMs: 1000, batchSize: 1 });
+      const narrowWorker = new ShippingWorker({ shippingBaseUrl: testConfig.shippingMockBaseUrl, requestTimeoutMs: 1000, batchSize: 1 });
 
       try {
         snapshot = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);

@@ -1,3 +1,4 @@
+import { testConfig } from '../../index';
 import { APIRequestContext } from '@playwright/test';
 import { Api3rdPartyServices } from './api3rdPartyServices';
 
@@ -17,7 +18,7 @@ export type ProviderDeliveryStatus =
   | 'DELIVERY_FAILED' | 'REFUSED';
 
 export class ShippingMockService extends Api3rdPartyServices {
-  constructor(request: APIRequestContext, private readonly baseUrl: string = 'http://localhost:4002') {
+  constructor(request: APIRequestContext, private readonly baseUrl: string = testConfig.shippingMockBaseUrl) {
     super(request);
   }
 

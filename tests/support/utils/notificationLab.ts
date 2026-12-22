@@ -83,7 +83,8 @@ export async function purgeQueue(queue: string): Promise<void> {
 /** Starts, stops or kills one compose service's container. Found by compose label, so it works with any engine that sets that label. */
 export async function containerAction(service: 'notification-service' | 'rabbitmq', action: 'start' | 'stop' | 'kill'): Promise<void> {
   const engine = testConfig.containerEngine;
-  const { stdout } = await run(engine, ['ps', '-a', '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}']);
+  const project = process.env.COMPOSE_PROJECT_NAME ?? 'pokemart';
+  const { stdout } = await run(engine, ['ps', '-a', '--filter', `label=com.docker.compose.service=${service}`, '--filter', `label=com.docker.compose.project=${project}`, '--format', '{{.ID}}']);
   const id = stdout.trim().split(/\r?\n/)[0];
   if (!id) throw new Error(`No container found for compose service "${service}" with ${engine}`);
   await run(engine, [action, id]);

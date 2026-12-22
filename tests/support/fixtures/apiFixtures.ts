@@ -52,7 +52,7 @@ export const test = base.extend<ApiFixtures>({
     await shippingMock.reset();
     await shippingMock.setMode('success');
     const worker = new ShippingWorker({
-      shippingBaseUrl: 'http://localhost:4002',
+      shippingBaseUrl: testConfig.shippingMockBaseUrl,
       requestTimeoutMs: 1000,
       maxAttempts: 3,
       batchSize: 10,
