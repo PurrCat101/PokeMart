@@ -103,6 +103,8 @@ services:
     environment:
       PORT: 4001
       POKEMART_API_BASE_URL: http://pokemart-api:4000
+      # Web origins allowed to sign in. Change it when the web app runs on another port.
+      AUTH_ALLOWED_ORIGINS: ${AUTH_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:4003,http://127.0.0.1:4003,http://localhost:4001,http://127.0.0.1:4001}
       LOKI_URL: ${LOKI_URL-http://loki:3100}
     ports: ["${BFF_HOST_PORT:-4001}:4001"]
     healthcheck:

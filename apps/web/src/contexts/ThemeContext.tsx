@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { readStored, writeStored } from "../lib/safe-storage";
 
 type Theme = "light" | "dark";
 
@@ -18,7 +19,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the stored theme lives in localStorage, which only exists in the browser; it is applied after mount
     setMounted(true);
-    const stored = localStorage.getItem("pokemart_theme") as Theme | null;
+    const stored = readStored("local", "pokemart_theme").value as Theme | null;
     if (stored) {
       setTheme(stored);
     } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
@@ -34,7 +35,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("pokemart_theme", theme);
+    writeStored("local", "pokemart_theme", theme);
   }, [theme, mounted]);
 
   const toggleTheme = () => {

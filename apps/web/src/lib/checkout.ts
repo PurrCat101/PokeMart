@@ -1,5 +1,6 @@
 import { api, ApiError, errorReference, request } from './api';
 import { PurchaseAttempts } from './purchase-attempts';
+import { browserStorage } from './safe-storage';
 import { lineName, lineRequiredKyc, lineKey, verificationNameTh } from './cart';
 import type { CartItem, CheckoutFailure, CheckoutReceipt, CheckoutResponse } from '../types/api';
 async function resolveCheckout(attempt: ReturnType<PurchaseAttempts['begin']>, onSubmit: () => void) {
@@ -29,7 +30,7 @@ export async function submitCheckout(
   let checking = false;
   let id = '';
   try {
-    const attempt = new PurchaseAttempts(localStorage).begin(owner, lines, quote);
+    const attempt = new PurchaseAttempts(browserStorage('local')).begin(owner, lines, quote);
     id = attempt.checkoutId;
     checking = attempt.isRetry;
     const result = await resolveCheckout(attempt, () => {
@@ -83,7 +84,7 @@ export async function submitCheckout(
 
   if (id && !errors.some((e) => e.uncertain)) {
     try {
-      new PurchaseAttempts(localStorage).settle(owner, lines, id);
+      new PurchaseAttempts(browserStorage('local')).settle(owner, lines, id);
     } catch {
       console.warn('Could not clear saved checkout');
     }

@@ -1,6 +1,7 @@
 'use client';
 
-import { PurchaseAttempts } from '../lib/purchase-attempts';
+import { CheckoutStorageError, PurchaseAttempts } from '../lib/purchase-attempts';
+import { browserStorage } from '../lib/safe-storage';
 import { useApp } from '../contexts/AppContext';
 import { request } from '../lib/api';
 import React, { useEffect, useState } from 'react';
@@ -61,11 +62,23 @@ export function CheckoutReview({
   const totalUnits = lines.reduce((acc, line) => acc + line.quantity, 0);
   const { user } = useApp();
   let pending = null;
+  // Set when we cannot tell whether an earlier order is still unresolved. Paying stays off until it is cleared.
+  let storageProblem: CheckoutStorageError | null = null;
   try {
-    if (user) pending = new PurchaseAttempts(localStorage).pending(user.userId, lines);
-  } catch {
-    /* submitCheckout reports storage errors before sending */
+    if (user) pending = new PurchaseAttempts(browserStorage('local')).pending(user.userId, lines);
+  } catch (error) {
+    storageProblem = error instanceof CheckoutStorageError ? error : new CheckoutStorageError('unreadable');
   }
+  const [, setStorageCheck] = useState(0);
+  const recheckStorage = () => setStorageCheck((n) => n + 1);
+  const discardDamagedOrder = () => {
+    try {
+      if (user) new PurchaseAttempts(browserStorage('local')).discard(user.userId, lines);
+    } catch {
+      /* the warning stays while the record cannot be removed */
+    }
+    recheckStorage();
+  };
   const [code, setCode] = useState(pending?.quote?.couponCode ?? '');
   const [attempt, refresh] = useState(0);
   const [quote, setQuote] = useState<{
@@ -276,6 +289,26 @@ export function CheckoutReview({
         <div className="space-y-4 border-t border-line bg-surface-2 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {!isFinished && (
             <>
+              {storageProblem && (
+                <Alert
+                  tone="warn"
+                  title="Check My orders before buying again"
+                  data-testid="checkout-storage-warning"
+                  action={
+                    storageProblem.reason === 'corrupt' ? (
+                      <Button onClick={discardDamagedOrder} data-testid="checkout-discard-saved">
+                        I checked My orders, clear the record
+                      </Button>
+                    ) : (
+                      <Button onClick={recheckStorage} data-testid="checkout-storage-retry">
+                        Try again
+                      </Button>
+                    )
+                  }
+                >
+                  {storageProblem.message}
+                </Alert>
+              )}
               {pending && (
                 <p role="status">Check the previous order and retry its original price quote if needed.</p>
               )}
@@ -357,7 +390,7 @@ export function CheckoutReview({
               <Button
                 variant="primary"
                 onClick={handleStartCheckout}
-                disabled={isProcessing || (!pending && cannotPay)}
+                disabled={isProcessing || !!storageProblem || (!pending && cannotPay)}
                 data-testid="checkout-confirm"
                 className="sm:flex-1"
               >

@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { testConfig } from '../../index';
+import { installStorageFaults, setStorageFault } from '../../support/utils/browserFaults';
+import { signInThroughHeader, signOutThroughHeader } from '../../support/utils/uiSession';
 
 // A checkout whose answer is lost may have been committed. Paying again must re-send the SAME checkoutId and bag,
 // so the API replays the first result instead of buying the bag twice (specs/03-api-contract.md section 7).
@@ -173,3 +175,121 @@ test('UI-RETRY-004 reload checks the committed order without charging again', as
   await expect(page.getByTestId('checkout-purchase-' + purchaseId)).toBeAttached();
   expect(sent).toBe(1);
 });
+
+const SAVED_ORDER = '["pokemart.checkout.v1"';
+
+async function stubQuotes(page: Page) {
+  await page.route('**/api/checkout-quotes', (route) =>
+    route.fulfill({
+      json: { quoteId: 'quote-stub', summary: { discountTotal: 5, netTotal: 5, name: 'Stub coupon' } },
+    }),
+  );
+}
+
+async function reopenCheckout(page: Page) {
+  await page.getByTestId('open-cart').click();
+  await page.getByTestId('cart-proceed-to-checkout').click();
+  await expect(page.getByTestId('checkout-dialog')).toBeVisible();
+}
+
+test('UI-RETRY-005 an unresolved order with a coupon survives a reload and stays with its account', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('pokemart_kyc_prompt_dismissed', 'lab-marketing-001'));
+  await stubQuotes(page);
+  await signIn(page);
+  const sent: { checkoutId: string; couponCode?: string }[] = [];
+  await page.route('**/api/checkouts', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.abort('connectionreset');
+  });
+  await openCheckoutWithFirstInStockPokemon(page);
+  await page.getByLabel('Coupon code').fill('SAVE5');
+  await expect(page.getByText('Stub coupon')).toBeVisible();
+  await page.getByTestId('checkout-confirm').click();
+  await expect(page.getByTestId('checkout-uncertain-note')).toBeVisible();
+
+  await page.reload();
+  await reopenCheckout(page);
+  await expect(page.getByLabel('Coupon code')).toHaveValue('SAVE5');
+  await expect(page.getByTestId('checkout-confirm')).toContainText('Check and retry');
+  await page.getByTestId('checkout-header-close').click();
+  await page.keyboard.press('Escape');
+
+  await signOutThroughHeader(page);
+  await signInThroughHeader(page, 'lab-marketing-001@example.test');
+  await reopenCheckout(page);
+  await expect(page.getByTestId('checkout-confirm')).not.toContainText('Check and retry');
+  await expect(page.getByLabel('Coupon code')).toHaveValue('');
+  await page.getByTestId('checkout-header-close').click();
+  await page.keyboard.press('Escape');
+
+  await signOutThroughHeader(page);
+  await signInThroughHeader(page);
+  await reopenCheckout(page);
+  await expect(page.getByTestId('checkout-confirm')).toContainText('Check and retry');
+  expect(sent).toHaveLength(1);
+});
+
+test('UI-RETRY-006 a damaged saved order blocks paying until the buyer clears it', async ({ page }) => {
+  await stubQuotes(page);
+  await signIn(page);
+  let sent = 0;
+  await page.route('**/api/checkouts', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    sent++;
+    return route.abort('connectionreset');
+  });
+  await openCheckoutWithFirstInStockPokemon(page);
+  await page.getByTestId('checkout-confirm').click();
+  await expect(page.getByTestId('checkout-uncertain-note')).toBeVisible();
+  await page.evaluate((prefix) => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) localStorage.setItem(key, '{');
+  }, SAVED_ORDER);
+
+  await page.reload();
+  await reopenCheckout(page);
+  await expect(page.getByTestId('checkout-storage-warning')).toContainText('Check My orders');
+  await expect(page.getByTestId('checkout-confirm')).toBeDisabled();
+  expect(sent).toBe(1);
+
+  await page.getByTestId('checkout-discard-saved').click();
+  await expect(page.getByTestId('checkout-storage-warning')).toBeHidden();
+  await expect(page.getByTestId('checkout-confirm')).toBeEnabled();
+  expect(sent).toBe(1);
+});
+
+for (const fault of ['full', 'blocked'] as const) {
+  test(`UI-RETRY-007 ${fault} storage sends no order, and it can be retried afterwards`, async ({ page }) => {
+    await installStorageFaults(page, SAVED_ORDER);
+    await stubQuotes(page);
+    await signIn(page);
+    let sent = 0;
+    await page.route('**/api/checkouts', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent++;
+      return route.abort('connectionreset');
+    });
+    await openCheckoutWithFirstInStockPokemon(page);
+    await setStorageFault(page, fault);
+
+    if (fault === 'full') {
+      await page.getByTestId('checkout-confirm').click();
+      await expect(page.getByTestId('checkout-errors')).toContainText('nothing was sent');
+      await page.getByTestId('checkout-close').click();
+    } else {
+      await page.getByTestId('checkout-header-close').click();
+      await page.getByTestId('cart-proceed-to-checkout').click();
+      await expect(page.getByTestId('checkout-storage-warning')).toContainText('nothing was sent');
+      await expect(page.getByTestId('checkout-confirm')).toBeDisabled();
+      await page.getByTestId('checkout-header-close').click();
+      await page.keyboard.press('Escape');
+    }
+    expect(sent).toBe(0);
+
+    await setStorageFault(page, 'none');
+    await reopenCheckout(page);
+    await page.getByTestId('checkout-confirm').click();
+    await expect(page.getByTestId('checkout-uncertain-note')).toBeVisible();
+    expect(sent).toBe(1);
+  });
+}

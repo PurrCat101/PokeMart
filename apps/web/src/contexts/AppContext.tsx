@@ -4,6 +4,7 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useSession } from './useSession';
 import { useCart } from './useCart';
 import { useCheckout } from './useCheckout';
+import { readStored, writeStored } from '../lib/safe-storage';
 import { Alert, Button } from '../components/ui';
 import type { AuthUser, CartItem, KycStatus, WalletData } from '../types/api';
 import { Header } from '../components/Header';
@@ -30,6 +31,8 @@ interface AppState {
   startVerification: () => void;
   /** Re-reads the wallet and verification status (after a top-up or purchase). */
   refreshAccount: () => Promise<void>;
+  /** Same, after a confirmed transaction: never rejects, and warns that the balance may be old. */
+  refreshAccountSafely: () => Promise<void>;
   addLine: (line: CartItem) => void;
   buyNow: (line: CartItem) => void;
   openLogin: () => void;
@@ -53,7 +56,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     kyc,
     setKyc,
     refreshAccount,
-    refreshAfterCheckout,
+    refreshAccountSafely,
     syncSession,
     staleFor,
     login,
@@ -64,7 +67,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     user,
     cart,
     saveCart,
-    refreshAfterCheckout,
+    refreshAccountSafely,
   );
   const [isLoginOpen, setIsLoginOpen] = useState(false);
 
@@ -72,8 +75,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [buyNowAfterLogin, setBuyNowAfterLogin] = useState<CartItem | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   // Which account dismissed the "verify your identity" popup this session.
-  const [kycPromptDismissedFor, setKycPromptDismissedFor] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : sessionStorage.getItem('pokemart_kyc_prompt_dismissed'),
+  const [kycPromptDismissedFor, setKycPromptDismissedFor] = useState<string | null>(
+    () => readStored('session', 'pokemart_kyc_prompt_dismissed').value,
   );
 
   // "Buy now" puts the line in the cart and opens Your Cart, so the buyer reviews it before paying there.
@@ -107,11 +110,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const dismissKycPrompt = () => {
     if (!user) return;
     setKycPromptDismissedFor(user.userId);
-    try {
-      sessionStorage.setItem('pokemart_kyc_prompt_dismissed', user.userId);
-    } catch {
-      // ignore storage errors
-    }
+    writeStored('session', 'pokemart_kyc_prompt_dismissed', user.userId);
   };
 
   const value = useMemo<AppState>(
@@ -125,6 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       kyc,
       startVerification: () => setIsVerifying(true),
       refreshAccount,
+      refreshAccountSafely,
       addLine,
       buyNow,
       openLogin: () => setIsLoginOpen(true),
@@ -162,9 +162,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             <Alert
               tone="warn"
               title="Wallet balance may be out of date"
-              action={<Button onClick={refreshAfterCheckout}>Refresh balance</Button>}
+              data-testid="account-stale-warning"
+              action={
+                <Button onClick={refreshAccountSafely} data-testid="account-refresh">
+                  Refresh balance
+                </Button>
+              }
             >
-              We could not refresh your account. Check My orders for your receipt.
+              We could not reload your account. Completed payments and orders are unchanged; check your wallet
+              history or My orders.
             </Alert>
           )}
           {sessionError && (

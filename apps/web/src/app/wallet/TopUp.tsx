@@ -2,6 +2,7 @@
 
 import { Card, Field, inputClass, cardLabel } from './fields';
 import React, { useState } from 'react';
+import { writeStored } from '../../lib/safe-storage';
 import { useApp } from '../../contexts/AppContext';
 import { ApiError, api } from '../../lib/api';
 import { Alert, Button, Modal, ModalHeader, cx, money } from '../../components/ui';
@@ -35,9 +36,9 @@ export function TopUp({
 }: {
   methods: PaymentMethod[];
   signedInUserId: string;
-  reloadMethods: () => Promise<PaymentMethod[]>;
+  reloadMethods: () => Promise<void>;
 }) {
-  const { refreshAccount } = useApp();
+  const { refreshAccountSafely } = useApp();
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [step, setStep] = useState<Step>('amount');
   const [amountText, setAmountText] = useState('100');
@@ -51,10 +52,10 @@ export function TopUp({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [completed, setCompleted] = useState<{ amount: number; card: string } | null>(null);
-  const { storageKey, current, pendingId, setTracking } = useTopUpRecovery(
+  const { storageKey, current, pendingId, setTracking, readPending, settle } = useTopUpRecovery(
     signedInUserId,
     isSubmitting,
-    refreshAccount,
+    refreshAccountSafely,
   );
   const amount = Number(amountText);
   const isValidAmount =
@@ -73,7 +74,8 @@ export function TopUp({
       : '';
 
   const openTopUp = () => {
-    if (!storageKey || sessionStorage.getItem(storageKey)) return;
+    // Unreadable storage still opens the drawer: submitting explains the problem and sends nothing.
+    if (!storageKey || readPending(storageKey).id) return;
     setTracking(null);
     setResult(null);
     setCompleted(null);
@@ -101,19 +103,30 @@ export function TopUp({
 
   const submitTopUp = async () => {
     if (isSubmitting || !storageKey || pendingId) return;
-    setIsSubmitting(true);
     setResult(null);
-    // Persist only the reference so a reload can resume the status check.
-    const topUpId = crypto.randomUUID();
-    sessionStorage.setItem(storageKey, topUpId);
-    const track = () => {
+    const track = (id: string) => {
       setTopUpOpen(false);
-      setTracking({
-        key: storageKey,
-        id: topUpId,
-        message: 'Checking your top-up. Please wait before paying again.',
-      });
+      setTracking({ key: storageKey, id, message: 'Checking your top-up. Please wait before paying again.' });
     };
+    const saved = readPending(storageKey);
+    if (saved.id) {
+      track(saved.id);
+      return;
+    }
+    // Persist only the reference so a reload can resume the status check. Without it, send nothing.
+    const topUpId = crypto.randomUUID();
+    if (!saved.ok || !writeStored('session', storageKey, topUpId)) {
+      setStep('amount');
+      setOtp('');
+      setResult({
+        tone: 'danger',
+        title: 'Top-up not sent',
+        message:
+          'Your browser could not save the payment reference, so you were not charged. Allow site storage or free up space, then try again.',
+      });
+      return;
+    }
+    setIsSubmitting(true);
     const label = sourceLabel;
     const source = isNewCard
       ? { card: { ...cardPayload(newCard), save: saveNewCard } }
@@ -121,7 +134,7 @@ export function TopUp({
     try {
       const topUp = await api.createTopUp(topUpId, amount, source);
       if (topUp.status === 'COMPLETED') {
-        sessionStorage.removeItem(storageKey);
+        settle(storageKey, topUpId);
         setCompleted({ amount, card: label });
         setStep('done');
         setNewCard(EMPTY_CARD);
@@ -130,7 +143,7 @@ export function TopUp({
         setPaidWith(null);
       } else {
         setStep('amount');
-        track();
+        track(topUpId);
       }
       setOtp('');
     } catch (err) {
@@ -143,10 +156,10 @@ export function TopUp({
         err.status >= 500 ||
         err.code === 'TOP_UP_DUPLICATE'
       ) {
-        track();
+        track(topUpId);
         return;
       }
-      sessionStorage.removeItem(storageKey);
+      settle(storageKey, topUpId);
       if (err.code === 'PAYMENT_FAILED') {
         setResult({
           tone: 'danger',
@@ -171,18 +184,8 @@ export function TopUp({
         });
       }
     } finally {
-      if (isNewCard && saveNewCard) {
-        try {
-          await reloadMethods();
-        } catch {
-          // The list refreshes on the next visit.
-        }
-      }
-      try {
-        await refreshAccount();
-      } catch {
-        // The next sync picks the balance up. Keep the result the user already sees.
-      }
+      if (isNewCard && saveNewCard) await reloadMethods();
+      await refreshAccountSafely();
       setIsSubmitting(false);
     }
   };

@@ -2,7 +2,7 @@
 
 import { Card, brandName } from './fields';
 import { WalletHistory } from '../../components/WalletHistory';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { api } from '../../lib/api';
 import { Alert, Button, EmptyState, Skeleton, money } from '../../components/ui';
@@ -54,7 +54,10 @@ function WalletContent({ signedInUserId }: { signedInUserId: string }) {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [methodsLoading, setMethodsLoading] = useState(true);
   const [methodsError, setMethodsError] = useState<string | null>(null);
+  const [methodsStale, setMethodsStale] = useState(false);
   const [addCardOpen, setAddCardOpen] = useState(false);
+  // Only the newest list request may update the screen.
+  const latestReload = useRef(0);
   // Loads the trainer's saved cards once the account is known.
   useEffect(() => {
     if (!signedInUserId) return;
@@ -70,19 +73,28 @@ function WalletContent({ signedInUserId }: { signedInUserId: string }) {
       .finally(() => setMethodsLoading(false));
   }, [signedInUserId]);
 
+  // Never rejects: a card that was added or removed stays so even when the list cannot be re-read.
   const reloadMethods = async () => {
-    const list = await api.listPaymentMethods();
-    setMethods(list.items);
-    setMethodsError(null);
-    return list.items;
+    const request = ++latestReload.current;
+    try {
+      const list = await api.listPaymentMethods();
+      if (request !== latestReload.current) return;
+      setMethods(list.items);
+      setMethodsError(null);
+      setMethodsStale(false);
+    } catch {
+      if (request === latestReload.current) setMethodsStale(true);
+    }
   };
   const deleteCard = async (id: string) => {
     try {
       await api.deletePaymentMethod(id);
-      await reloadMethods();
     } catch {
       setMethodsError('Could not remove this card. Try again.');
+      return;
     }
+    setMethodsError(null);
+    await reloadMethods();
   };
   return (
     <div data-testid="wallet-view" className="mx-auto max-w-2xl space-y-6">
@@ -120,6 +132,21 @@ function WalletContent({ signedInUserId }: { signedInUserId: string }) {
             {methodsError && (
               <Alert tone="danger" title="Saved cards unavailable">
                 {methodsError}
+              </Alert>
+            )}
+
+            {methodsStale && (
+              <Alert
+                tone="warn"
+                title="Saved cards may be out of date"
+                data-testid="methods-stale-warning"
+                action={
+                  <Button onClick={() => void reloadMethods()} data-testid="methods-reload">
+                    Reload cards
+                  </Button>
+                }
+              >
+                Your last change was saved, but we could not reload the list.
               </Alert>
             )}
 
@@ -172,11 +199,7 @@ function WalletContent({ signedInUserId }: { signedInUserId: string }) {
           onClose={() => setAddCardOpen(false)}
           onSaved={async () => {
             setAddCardOpen(false);
-            try {
-              await reloadMethods();
-            } catch {
-              // The list refreshes on the next visit.
-            }
+            await reloadMethods();
           }}
         />
       )}

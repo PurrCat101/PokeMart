@@ -1,5 +1,5 @@
 import { api, ApiError, clearToken, hasAccessToken, onSignedOutElsewhere, refreshSession } from '../lib/api';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import type { AuthUser, KycStatus, WalletData } from '../types/api';
 export function useSession() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -10,19 +10,27 @@ export function useSession() {
   // null = unknown (signed out, or the KYC service is unavailable).
   const [kyc, setKyc] = useState<KycStatus | null>(null);
   const [staleFor, setStaleFor] = useState<string | null>(null);
+  // The signed-in account right now, readable from a response that started under an earlier one.
+  const userIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    userIdRef.current = user?.userId ?? null;
+  }, [user]);
   const refreshAccount = useCallback(async () => {
     const account = await api.getAccountInfo();
+    if (account.user.userId !== userIdRef.current) return;
     setWallet(account.wallet);
     setKyc(account.kyc);
     setStaleFor(null);
   }, []);
-  async function refreshAfterCheckout() {
+  const userId = user?.userId ?? null;
+  /** For use after a confirmed transaction: a failed re-read is shown as stale data, never as a failed payment. */
+  const refreshAccountSafely = useCallback(async () => {
     try {
       await refreshAccount();
     } catch {
-      setStaleFor(user?.userId ?? null);
+      setStaleFor(userId);
     }
-  }
+  }, [refreshAccount, userId]);
 
   const syncSession = useCallback(async () => {
     try {
@@ -97,7 +105,7 @@ export function useSession() {
     kyc,
     setKyc,
     refreshAccount,
-    refreshAfterCheckout,
+    refreshAccountSafely,
     syncSession,
     staleFor,
     login,
