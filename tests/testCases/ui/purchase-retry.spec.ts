@@ -11,7 +11,7 @@ import { signInThroughHeader, signOutThroughHeader } from '../../support/utils/u
 async function signIn(page: Page) {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('retry-test-ready')) localStorage.removeItem('pokemart_cart');
-    sessionStorage.setItem('retry-test-ready','yes');
+    sessionStorage.setItem('retry-test-ready', 'yes');
     localStorage.removeItem('pokemart_token');
   });
   await page.goto('/');
@@ -28,7 +28,7 @@ async function openCheckoutWithFirstInStockPokemon(page: Page): Promise<number> 
   await expect(cards.first()).toBeVisible();
   for (const card of await cards.all()) {
     const id = Number((await card.getAttribute('data-testid'))?.replace('pokemon-card-', ''));
-    if (await page.getByTestId(`pokemon-stock-${id}`).innerText() !== "In stock") continue;
+    if ((await page.getByTestId(`pokemon-stock-${id}`).innerText()) !== 'In stock') continue;
     await page.getByTestId(`pokemon-add-to-cart-${id}`).click();
     await page.getByTestId('open-cart').click();
     await page.getByTestId('cart-proceed-to-checkout').click();
@@ -49,7 +49,9 @@ function purchaseBody(pokemonId: number, purchaseId: string) {
   };
 }
 
-test('UI-RETRY-001 a retry after a lost answer re-sends the same checkoutId and shows the replayed order', async ({ page }) => {
+test('UI-RETRY-001 a retry after a lost answer re-sends the same checkoutId and shows the replayed order', async ({
+  page,
+}) => {
   await signIn(page);
 
   const sent: string[] = [];
@@ -98,7 +100,15 @@ test('UI-RETRY-002 a clear rejection frees the checkoutId, so the next attempt i
     return route.fulfill({
       status: 409,
       contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'INSUFFICIENT_STOCK', message: 'no stock', requestId: 'ui-retry-002', retryable: false, details: [] } }),
+      body: JSON.stringify({
+        error: {
+          code: 'INSUFFICIENT_STOCK',
+          message: 'no stock',
+          requestId: 'ui-retry-002',
+          retryable: false,
+          details: [],
+        },
+      }),
     });
   });
 
@@ -130,7 +140,15 @@ test('UI-RETRY-003 a 503 on checkout keeps the checkoutId and shows the referenc
       status: 503,
       contentType: 'application/json',
       headers: { 'x-request-id': 'ui-retry-003' },
-      body: JSON.stringify({ error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Catalog service is temporarily unavailable', requestId: 'ui-retry-003', retryable: true, details: [] } }),
+      body: JSON.stringify({
+        error: {
+          code: 'DEPENDENCY_UNAVAILABLE',
+          message: 'Catalog service is temporarily unavailable',
+          requestId: 'ui-retry-003',
+          retryable: true,
+          details: [],
+        },
+      }),
     });
   });
 
@@ -155,7 +173,7 @@ test('UI-RETRY-004 reload checks the committed order without charging again', as
   let checkoutId = '';
   const purchaseId = '22222222-2222-4222-8222-222222222222';
   const pokemonId = await openCheckoutWithFirstInStockPokemon(page);
-  await page.route('**/api/checkouts', async route => {
+  await page.route('**/api/checkouts', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     sent++;
     checkoutId = route.request().postDataJSON().checkoutId;
@@ -163,9 +181,11 @@ test('UI-RETRY-004 reload checks the committed order without charging again', as
   });
   await page.getByTestId('checkout-confirm').click();
   await expect(page.getByTestId('checkout-uncertain-note')).toBeVisible();
-  await page.route('**/api/checkouts/' + checkoutId, route => route.fulfill({
-    json: { checkoutId, purchases: [purchaseBody(pokemonId, purchaseId)] }
-  }));
+  await page.route('**/api/checkouts/' + checkoutId, (route) =>
+    route.fulfill({
+      json: { checkoutId, purchases: [purchaseBody(pokemonId, purchaseId)] },
+    }),
+  );
   await page.reload();
   await expect(page.getByTestId('profile-menu-button')).toBeVisible();
   await page.getByTestId('open-cart').click();
@@ -192,7 +212,9 @@ async function reopenCheckout(page: Page) {
   await expect(page.getByTestId('checkout-dialog')).toBeVisible();
 }
 
-test('UI-RETRY-005 an unresolved order with a coupon survives a reload and stays with its account', async ({ page }) => {
+test('UI-RETRY-005 an unresolved order with a coupon survives a reload and stays with its account', async ({
+  page,
+}) => {
   await page.addInitScript(() => sessionStorage.setItem('pokemart_kyc_prompt_dismissed', 'lab-marketing-001'));
   await stubQuotes(page);
   await signIn(page);

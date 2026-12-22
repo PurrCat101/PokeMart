@@ -31,7 +31,7 @@ test.describe('TOKEN-001: Access token lifetime', () => {
       const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
       expect(payload.exp).toBeDefined();
 
-      expect(payload.exp).toBeGreaterThan(Math.floor(Date.now()/1000));
+      expect(payload.exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
 
       const authContext = await playwright.request.newContext({
         baseURL: testConfig.bffBaseUrl,
@@ -165,9 +165,7 @@ test.describe('TOKEN-003: Token Reuse After Logout', () => {
       const { accessToken } = (await login.json()) as { accessToken: string };
 
       // Verify token has exp claim
-      const payload = JSON.parse(
-        Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8'),
-      ) as any;
+      const payload = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8')) as any;
 
       expect(payload.exp).toBeDefined();
       expect(payload.iat).toBeDefined();

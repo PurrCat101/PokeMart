@@ -10,8 +10,7 @@ export async function installStorageFaults(page: Page, prefix: string): Promise<
   await page.addInitScript((keyPrefix) => {
     const { getItem, setItem, removeItem } = Storage.prototype;
     // The switch lives in window.name so that it survives a reload.
-    const hit = (key: string, ...faults: string[]) =>
-      key.startsWith(keyPrefix) && faults.includes(window.name);
+    const hit = (key: string, ...faults: string[]) => key.startsWith(keyPrefix) && faults.includes(window.name);
     Storage.prototype.getItem = function (key) {
       if (hit(key, 'blocked')) throw new DOMException('Storage is blocked', 'SecurityError');
       return getItem.call(this, key);

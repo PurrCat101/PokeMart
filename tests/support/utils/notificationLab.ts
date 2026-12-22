@@ -16,7 +16,13 @@ export const INBOX_QUEUE = 'notifications.inbox';
 export const DLQ = 'notifications.dlq';
 export const NOTIFICATION_SERVICE_URL = process.env.NOTIFICATION_SERVICE_BASE_URL ?? 'http://localhost:4006';
 
-export type LabEventType = 'order.placed' | 'shipment.label_created' | 'shipment.delivered' | 'shipment.failed' | 'topup.completed' | 'topup.failed';
+export type LabEventType =
+  | 'order.placed'
+  | 'shipment.label_created'
+  | 'shipment.delivered'
+  | 'shipment.failed'
+  | 'topup.completed'
+  | 'topup.failed';
 
 export interface LabEnvelope {
   eventId: string;
@@ -28,7 +34,12 @@ export interface LabEnvelope {
 }
 
 /** An event shaped like the ones the outbox writes. `occurredAt` decides the TTL, so tests set it explicitly. */
-export function makeEnvelope(type: LabEventType, data: Record<string, unknown>, occurredAt = new Date(), userId = testConfig.environments.real.userId): LabEnvelope {
+export function makeEnvelope(
+  type: LabEventType,
+  data: Record<string, unknown>,
+  occurredAt = new Date(),
+  userId = testConfig.environments.real.userId,
+): LabEnvelope {
   return { eventId: randomUUID(), type, schemaVersion: 1, occurredAt: occurredAt.toISOString(), userId, data };
 }
 
@@ -51,7 +62,11 @@ export async function publishRaw(routingKey: string, body: Buffer | string, mess
   const connection = await amqp.connect(amqpUrl());
   try {
     const channel = await connection.createConfirmChannel();
-    channel.publish(EXCHANGE, routingKey, Buffer.isBuffer(body) ? body : Buffer.from(body), { persistent: true, contentType: 'application/json', messageId });
+    channel.publish(EXCHANGE, routingKey, Buffer.isBuffer(body) ? body : Buffer.from(body), {
+      persistent: true,
+      contentType: 'application/json',
+      messageId,
+    });
     await channel.waitForConfirms();
   } finally {
     await connection.close();
@@ -81,36 +96,58 @@ export async function purgeQueue(queue: string): Promise<void> {
 }
 
 /** Starts, stops or kills one compose service's container. Found by compose label, so it works with any engine that sets that label. */
-export async function containerAction(service: 'notification-service' | 'rabbitmq', action: 'start' | 'stop' | 'kill'): Promise<void> {
+export async function containerAction(
+  service: 'notification-service' | 'rabbitmq',
+  action: 'start' | 'stop' | 'kill',
+): Promise<void> {
   const engine = testConfig.containerEngine;
   const project = process.env.COMPOSE_PROJECT_NAME ?? 'pokemart';
-  const { stdout } = await run(engine, ['ps', '-a', '--filter', `label=com.docker.compose.service=${service}`, '--filter', `label=com.docker.compose.project=${project}`, '--format', '{{.ID}}']);
+  const { stdout } = await run(engine, [
+    'ps',
+    '-a',
+    '--filter',
+    `label=com.docker.compose.service=${service}`,
+    '--filter',
+    `label=com.docker.compose.project=${project}`,
+    '--format',
+    '{{.ID}}',
+  ]);
   const id = stdout.trim().split(/\r?\n/)[0];
   if (!id) throw new Error(`No container found for compose service "${service}" with ${engine}`);
   await run(engine, [action, id]);
 }
 
 export async function waitForNotificationService(): Promise<void> {
-  await expect.poll(async () => {
-    try {
-      const response = await fetch(`${NOTIFICATION_SERVICE_URL}/ready`);
-      return response.status;
-    } catch {
-      return 0;
-    }
-  }, { timeout: 90_000, intervals: [1000] }).toBe(200);
+  await expect
+    .poll(
+      async () => {
+        try {
+          const response = await fetch(`${NOTIFICATION_SERVICE_URL}/ready`);
+          return response.status;
+        } catch {
+          return 0;
+        }
+      },
+      { timeout: 90_000, intervals: [1000] },
+    )
+    .toBe(200);
 }
 
 export async function waitForRabbitMq(): Promise<void> {
-  await expect.poll(async () => {
-    try {
-      const connection = await amqp.connect(amqpUrl());
-      await connection.close();
-      return true;
-    } catch {
-      return false;
-    }
-  }, { timeout: 90_000, intervals: [1000] }).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        try {
+          const connection = await amqp.connect(amqpUrl());
+          await connection.close();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 90_000, intervals: [1000] },
+    )
+    .toBe(true);
 }
 
 // ---- database ----
@@ -118,37 +155,66 @@ export async function waitForRabbitMq(): Promise<void> {
 const toMySql = (date: Date) => date.toISOString().replace('T', ' ').replace('Z', '');
 
 /** Writes an outbox row the way pokemart-api does. Used where a test needs several events for one purchase at once. */
-export async function insertOutboxEvent(database: MySQLConnection, envelope: LabEnvelope, referenceId: string): Promise<void> {
+export async function insertOutboxEvent(
+  database: MySQLConnection,
+  envelope: LabEnvelope,
+  referenceId: string,
+): Promise<void> {
   await database.query(
     'INSERT INTO outbox_events (event_id, type, user_id, reference_id, payload_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [envelope.eventId, envelope.type, envelope.userId, referenceId, JSON.stringify(envelope), toMySql(new Date(envelope.occurredAt))],
+    [
+      envelope.eventId,
+      envelope.type,
+      envelope.userId,
+      referenceId,
+      JSON.stringify(envelope),
+      toMySql(new Date(envelope.occurredAt)),
+    ],
   );
 }
 
 /** The eventId of the outbox row a checkout or purchase wrote. Waits for it, since the API writes it in the same request. */
-export async function outboxEventId(database: MySQLConnection, referenceId: string, type: LabEventType): Promise<string> {
+export async function outboxEventId(
+  database: MySQLConnection,
+  referenceId: string,
+  type: LabEventType,
+): Promise<string> {
   let found = '';
-  await expect.poll(async () => {
-    const [rows] = await database.query<RowDataPacket[]>('SELECT event_id FROM outbox_events WHERE reference_id=? AND type=?', [referenceId, type]);
-    found = rows.length ? String(rows[0].event_id) : '';
-    return found;
-  }, { timeout: 15_000 }).not.toBe('');
+  await expect
+    .poll(
+      async () => {
+        const [rows] = await database.query<RowDataPacket[]>(
+          'SELECT event_id FROM outbox_events WHERE reference_id=? AND type=?',
+          [referenceId, type],
+        );
+        found = rows.length ? String(rows[0].event_id) : '';
+        return found;
+      },
+      { timeout: 15_000 },
+    )
+    .not.toBe('');
   return found;
 }
 
 export async function publishedAt(database: MySQLConnection, eventId: string): Promise<Date | null> {
-  const [rows] = await database.query<RowDataPacket[]>('SELECT published_at FROM outbox_events WHERE event_id=?', [eventId]);
+  const [rows] = await database.query<RowDataPacket[]>('SELECT published_at FROM outbox_events WHERE event_id=?', [
+    eventId,
+  ]);
   return rows.length && rows[0].published_at ? new Date(rows[0].published_at) : null;
 }
 
 export async function unpublishedCount(database: MySQLConnection): Promise<number> {
-  const [rows] = await database.query<RowDataPacket[]>('SELECT COUNT(*) AS count FROM outbox_events WHERE published_at IS NULL');
+  const [rows] = await database.query<RowDataPacket[]>(
+    'SELECT COUNT(*) AS count FROM outbox_events WHERE published_at IS NULL',
+  );
   return Number(rows[0].count);
 }
 
 /** Inbox rows for one event. Hardened: 1. Naive can write more, which is the point of NOI-003. */
 export async function inboxRowCount(database: MySQLConnection, eventId: string): Promise<number> {
-  const [rows] = await database.query<RowDataPacket[]>('SELECT COUNT(*) AS count FROM notifications WHERE event_id=?', [eventId]);
+  const [rows] = await database.query<RowDataPacket[]>('SELECT COUNT(*) AS count FROM notifications WHERE event_id=?', [
+    eventId,
+  ]);
   return Number(rows[0].count);
 }
 
@@ -157,7 +223,10 @@ export async function inboxRowCount(database: MySQLConnection, eventId: string):
  * entries behind, and the bell's unread badge counts all of them.
  */
 export async function resetInbox(database: MySQLConnection, userId: string): Promise<void> {
-  await database.query('DELETE a FROM notification_attempts a JOIN notifications n ON n.event_id = a.event_id WHERE n.user_id=?', [userId]);
+  await database.query(
+    'DELETE a FROM notification_attempts a JOIN notifications n ON n.event_id = a.event_id WHERE n.user_id=?',
+    [userId],
+  );
   await database.query('DELETE FROM notifications WHERE user_id=?', [userId]);
 }
 
@@ -167,13 +236,25 @@ export async function seedInbox(database: MySQLConnection, userId: string, count
   for (let index = 0; index < count; index += 1) {
     await database.query(
       'INSERT INTO notifications (id, user_id, event_id, type, reference_id, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [randomUUID(), userId, randomUUID(), 'topup.completed', randomUUID(), 'Top-up completed', `Seeded entry ${index + 1}`, toMySql(new Date(start + index * 1000))],
+      [
+        randomUUID(),
+        userId,
+        randomUUID(),
+        'topup.completed',
+        randomUUID(),
+        'Top-up completed',
+        `Seeded entry ${index + 1}`,
+        toMySql(new Date(start + index * 1000)),
+      ],
     );
   }
 }
 
 export async function attemptOutcomes(database: MySQLConnection, eventId: string): Promise<string[]> {
-  const [rows] = await database.query<RowDataPacket[]>('SELECT outcome FROM notification_attempts WHERE event_id=? ORDER BY id', [eventId]);
+  const [rows] = await database.query<RowDataPacket[]>(
+    'SELECT outcome FROM notification_attempts WHERE event_id=? ORDER BY id',
+    [eventId],
+  );
   return rows.map((row) => String(row.outcome));
 }
 
@@ -182,7 +263,10 @@ export async function attemptOutcomes(database: MySQLConnection, eventId: string
  * consumer handles one message at a time in order, so a sentinel event handled at the end means all earlier ones are
  * done. Needs the provider up.
  */
-export async function waitUntilQuiet(database: MySQLConnection, provider: { acceptedFor(eventId: string): Promise<number> }): Promise<void> {
+export async function waitUntilQuiet(
+  database: MySQLConnection,
+  provider: { acceptedFor(eventId: string): Promise<number> },
+): Promise<void> {
   await expect.poll(() => unpublishedCount(database), { timeout: 30_000 }).toBe(0);
   const sentinel = makeEnvelope('topup.completed', { topUpId: randomUUID(), amountBaht: 0 });
   await publish(sentinel);

@@ -3,22 +3,16 @@ import { APIRequestContext } from '@playwright/test';
 import { Api3rdPartyServices } from './api3rdPartyServices';
 
 export type ShippingMockMode =
-  | 'success'
-  | 'http-500'
-  | 'rate-limit'
-  | 'timeout-before-accept'
-  | 'ambiguous-timeout'
-  | 'unavailable';
+  'success' | 'http-500' | 'rate-limit' | 'timeout-before-accept' | 'ambiguous-timeout' | 'unavailable';
 
 export type ProviderDeliveryStatus =
-  | 'LABEL_CREATED'
-  | 'IN_TRANSIT'
-  | 'OUT_FOR_DELIVERY'
-  | 'DELIVERED'
-  | 'DELIVERY_FAILED' | 'REFUSED';
+  'LABEL_CREATED' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'DELIVERY_FAILED' | 'REFUSED';
 
 export class ShippingMockService extends Api3rdPartyServices {
-  constructor(request: APIRequestContext, private readonly baseUrl: string = testConfig.shippingMockBaseUrl) {
+  constructor(
+    request: APIRequestContext,
+    private readonly baseUrl: string = testConfig.shippingMockBaseUrl,
+  ) {
     super(request);
   }
 

@@ -21,20 +21,35 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
     async function exhaustAttempts(database: MySQLConnection, shippingWorker: ShippingWorker, purchaseIds: string[]) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        await database.query('UPDATE shipments SET next_attempt_at = NOW(3) WHERE processing_status = "RETRY_WAIT" AND purchase_id IN (?)', [purchaseIds]);
+        await database.query(
+          'UPDATE shipments SET next_attempt_at = NOW(3) WHERE processing_status = "RETRY_WAIT" AND purchase_id IN (?)',
+          [purchaseIds],
+        );
         await shippingWorker.processDueShipments();
       }
     }
 
-    async function cleanup(database: MySQLConnection, purchaseIds: string[], snapshot?: PurchaseStateSnapshot, testEnvironment?: { userId: string; pokemonId: number }) {
-      if (snapshot && testEnvironment) await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
+    async function cleanup(
+      database: MySQLConnection,
+      purchaseIds: string[],
+      snapshot?: PurchaseStateSnapshot,
+      testEnvironment?: { userId: string; pokemonId: number },
+    ) {
+      if (snapshot && testEnvironment)
+        await restorePurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId, snapshot);
       for (const id of purchaseIds) {
         await database.query('DELETE FROM shipments WHERE purchase_id=?', [id]);
         await database.query('DELETE FROM purchases WHERE id=?', [id]);
       }
     }
 
-    test('14. Outage outlasts maxAttempts; after the provider returns the worker recovers FAILED shipments by itself', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
+    test('14. Outage outlasts maxAttempts; after the provider returns the worker recovers FAILED shipments by itself', async ({
+      bffRequest,
+      testEnvironment,
+      shippingMock,
+      database,
+      shippingWorker,
+    }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
       const recoveryWorker = newRecoveryWorker();
@@ -43,7 +58,9 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         snapshot = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);
         await shippingMock.setMode('unavailable');
         for (const id of purchaseIds) {
-          const created = await bffRequest.post('/api/purchases', { data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
+          const created = await bffRequest.post('/api/purchases', {
+            data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 },
+          });
           expect(created.status()).toBe(201);
         }
 
@@ -74,7 +91,13 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       }
     });
 
-    test('15. Provider still down; recovery sends one probe, not one request per stranded shipment', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
+    test('15. Provider still down; recovery sends one probe, not one request per stranded shipment', async ({
+      bffRequest,
+      testEnvironment,
+      shippingMock,
+      database,
+      shippingWorker,
+    }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
       const recoveryWorker = newRecoveryWorker();
@@ -83,7 +106,9 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         snapshot = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);
         await shippingMock.setMode('http-500');
         for (const id of purchaseIds) {
-          await bffRequest.post('/api/purchases', { data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
+          await bffRequest.post('/api/purchases', {
+            data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 },
+          });
         }
         await exhaustAttempts(database, shippingWorker, purchaseIds);
 
@@ -95,7 +120,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         // Nothing is lost: all three are FAILED again and recoverable later.
         const [rows] = await database.query<RowDataPacket[]>(
           'SELECT COUNT(*) AS total FROM shipments WHERE processing_status = "FAILED" AND purchase_id IN (?)',
-          [purchaseIds]
+          [purchaseIds],
         );
         expect(Number((rows[0] as any).total)).toBe(3);
 
@@ -114,10 +139,12 @@ test.describe('Shipping Integration and Resilience Suite', () => {
 
       try {
         snapshot = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);
-        await bffRequest.post('/api/purchases', { data: { purchaseId, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
+        await bffRequest.post('/api/purchases', {
+          data: { purchaseId, pokemonId: testEnvironment.pokemonId, quantity: 1 },
+        });
         await database.query(
           `UPDATE shipments SET processing_status = 'FAILED', attempt_count = 1, last_error_code = 'HTTP_400' WHERE purchase_id = ?`,
-          [purchaseId]
+          [purchaseId],
         );
 
         expect(await recoveryWorker.recoverFailedShipments()).toBe(0);
@@ -130,21 +157,33 @@ test.describe('Shipping Integration and Resilience Suite', () => {
       }
     });
 
-    test('17. Delivery sync rotates through shipments so none is starved by the batch limit', async ({ bffRequest, testEnvironment, shippingMock, database, shippingWorker }) => {
+    test('17. Delivery sync rotates through shipments so none is starved by the batch limit', async ({
+      bffRequest,
+      testEnvironment,
+      shippingMock,
+      database,
+      shippingWorker,
+    }) => {
       const purchaseIds = [testEnvironment.purchaseId(), testEnvironment.purchaseId()];
       let snapshot: PurchaseStateSnapshot | undefined;
-      const narrowWorker = new ShippingWorker({ shippingBaseUrl: testConfig.shippingMockBaseUrl, requestTimeoutMs: 1000, batchSize: 1 });
+      const narrowWorker = new ShippingWorker({
+        shippingBaseUrl: testConfig.shippingMockBaseUrl,
+        requestTimeoutMs: 1000,
+        batchSize: 1,
+      });
 
       try {
         snapshot = await snapshotPurchaseState(database, testEnvironment.userId, testEnvironment.pokemonId);
         for (const id of purchaseIds) {
-          await bffRequest.post('/api/purchases', { data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 } });
+          await bffRequest.post('/api/purchases', {
+            data: { purchaseId: id, pokemonId: testEnvironment.pokemonId, quantity: 1 },
+          });
         }
         await shippingWorker.processDueShipments();
 
         const [rows] = await database.query<RowDataPacket[]>(
           'SELECT provider_shipment_id FROM shipments WHERE purchase_id = ?',
-          [purchaseIds[1]]
+          [purchaseIds[1]],
         );
         await shippingMock.updateDeliveryStatus((rows[0] as any).provider_shipment_id, 'IN_TRANSIT');
 
@@ -154,7 +193,7 @@ test.describe('Shipping Integration and Resilience Suite', () => {
         // polled every time and ours is never reached.
         const [open] = await database.query<RowDataPacket[]>(
           `SELECT COUNT(*) AS total FROM shipments
-           WHERE provider_shipment_id IS NOT NULL AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED','REFUSED')`
+           WHERE provider_shipment_id IS NOT NULL AND delivery_status NOT IN ('DELIVERED', 'DELIVERY_FAILED','REFUSED')`,
         );
         for (let tick = 0; tick < Number((open[0] as any).total); tick++) {
           await narrowWorker.syncDeliveryStatus();

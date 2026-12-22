@@ -37,7 +37,9 @@ test.describe('AUTH-RF browser session', () => {
     await expect(page.getByTestId('nav-catalog-mobile')).toBeVisible();
   });
 
-  test('AUTH-RF-13 a reload restores the signed-in session from the refresh cookie, without a token in localStorage', async ({ page }) => {
+  test('AUTH-RF-13 a reload restores the signed-in session from the refresh cookie, without a token in localStorage', async ({
+    page,
+  }) => {
     await signIn(page);
 
     expect(await page.evaluate(() => localStorage.getItem('pokemart_token'))).toBeNull();
@@ -60,7 +62,9 @@ test.describe('AUTH-RF browser session', () => {
         return route.fulfill({
           status: 401,
           contentType: 'application/json',
-          body: JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'expired', requestId: 'ui-rf-14', retryable: false, details: [] } }),
+          body: JSON.stringify({
+            error: { code: 'UNAUTHORIZED', message: 'expired', requestId: 'ui-rf-14', retryable: false, details: [] },
+          }),
         });
       }
       return route.continue();

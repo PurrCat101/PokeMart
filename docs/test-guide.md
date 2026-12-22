@@ -734,3 +734,38 @@ npm run allure:open
 - เปิด `QA_ALLURE=1` แล้วรันแต่ละชุดที่ต้องการรวมในรอบเดียว สร้างรายงานก่อนรันชุดเดิมซ้ำ เพราะ Allure จะนับผลซ้ำในรอบเดียวเป็น retry หลังสร้างสำเร็จสคริปต์ล้าง `tests/allure-results` และเก็บประวัติใน `tests/allure-history`
 - ดูแนวโน้มใน Allure และตรวจ `tests/allure-report/mixed-results.json` สำหรับเคสที่เคยผ่านและล้มเหลวหรือเปลี่ยนผลเมื่อ retry รายชื่อนี้อาจรวมเคสที่เพิ่งแก้บั๊ก ควรตรวจสาเหตุก่อนสรุปว่าเทสไม่เสถียร
 - CI งาน integration เก็บประวัติแยกตาม branch หรือ PR ผ่าน GitHub Actions cache และเก็บ artifact `allure-integration` 14 วัน หาก cache หมดอายุ ประวัติจะเริ่มใหม่
+
+## 17. Unit, storage failure และ transaction
+
+### Unit (`npm run test:unit`)
+
+ไม่ต้องเปิด Docker
+
+| ไฟล์ | ตรวจอะไร |
+|---|---|
+| `tests/unit/purchase-service.test.ts` | เขียนบน connection ของ transaction เท่านั้น, rollback เมื่อขั้นท้ายล้ม, duplicate key, wallet พอดีศูนย์ |
+| `tests/unit/pricing-rules.test.ts` | ยอดขั้นต่ำ, การปัดเศษ, เพดานส่วนลด, โควตาคูปอง, ช่วงเวลา campaign, วันหมดอายุคูปอง |
+| `tests/unit/payment-state.test.ts` | top-up ที่จบแล้วไม่ถูกเติมซ้ำ, ผลไม่แน่ชัดไม่เติมเงิน, ข้อมูลจาก payment provider ผิดรูป, การตัดสินว่าต้องติดตาม ID เดิม |
+| `tests/unit/commerce.test.ts`, `migrations.test.ts`, `shipping-provider.test.ts` | คำสั่งซื้อที่ค้าง, กติกาคูปอง, changelog, shipping provider |
+
+### Browser storage เสียและข้อมูลเก่า (`npm run test:ui`)
+
+`tests/support/utils/browserFaults.ts` จำลอง storage เต็ม ถูกปิดกั้น และลบไม่ได้ request ที่เกี่ยวกับเงินถูก stub ใน browser
+
+| เคส | ตรวจอะไร |
+|---|---|
+| `UI-WALLET-STORAGE` | บันทึก ID ไม่ได้ต้องไม่ส่ง POST, ปิดและลองใหม่ได้, ลบ ID ไม่ได้ผลสำเร็จยังอยู่และมี POST เดียว |
+| `UI-WALLET-STALE` | account-info หรือรายการบัตรตอบ 503 มีคำเตือนและโหลดใหม่ได้, คำตอบของบัญชีเดิมไม่ทับบัญชีใหม่ |
+| `UI-RETRY-005` | คำสั่งซื้อที่ค้างพร้อมคูปองอยู่รอดหลัง reload และแยกตามบัญชี |
+| `UI-RETRY-006` | ข้อมูลที่บันทึกไว้เสียหาย ต้องให้ผู้ใช้ตรวจประวัติและกดล้างเองก่อน |
+| `UI-RETRY-007` | storage เต็มหรือถูกปิดกั้น ไม่ส่งคำสั่งซื้อ |
+
+### Transaction กับ MySQL จริง (`npm run test:e2e`)
+
+| เคส | ตรวจอะไร |
+|---|---|
+| `PUR-TX-001` | ส่ง checkout เดียวกัน 25 ครั้งพร้อมกัน (มากกว่า pool 10) หักเงินและ stock ครั้งเดียว |
+| `PUR-TX-002` | ทำให้การเขียนขั้นสุดท้ายล้ม แล้วเงิน stock และ inventory ต้องไม่เปลี่ยน |
+
+การแยก Compose project และพอร์ตสำหรับรันทั้งชุด ดู [README](../README.md#แยก-compose-project-สำหรับทดสอบ)
+

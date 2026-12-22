@@ -14,10 +14,17 @@ test('a campaign is not usable before startsAt, and is from startsAt on', async 
   const { code } = await lab.live({ startsAt: new Date(startsAt).toISOString() });
   const early = await lab.quote(lab.lines(), code);
   expect(early.json.error?.code).toBe('COUPON_UNAVAILABLE');
-  await expect.poll(async () => (await lab.quote(lab.lines(), code)).json.summary?.discountTotal, { timeout: 20_000, intervals: [500] }).toBe(3);
+  await expect
+    .poll(async () => (await lab.quote(lab.lines(), code)).json.summary?.discountTotal, {
+      timeout: 20_000,
+      intervals: [500],
+    })
+    .toBe(3);
 });
 
-test('a quote cannot outlive its campaign: after endsAt the checkout is refused and nothing is charged', async ({ lab }) => {
+test('a quote cannot outlive its campaign: after endsAt the checkout is refused and nothing is charged', async ({
+  lab,
+}) => {
   test.setTimeout(45_000);
   const endsAt = Date.now() + 9_000;
   const { id, code } = await lab.live({ endsAt: new Date(endsAt).toISOString() });
@@ -39,7 +46,9 @@ test('an expired quote is refused even though the campaign is still live', async
   const { id, code } = await lab.live();
   const before = await state(lab.bag);
   const quote = await lab.quote(lab.lines(), code);
-  await lab.database.query('UPDATE checkout_quotes SET expires_at=NOW(3)-INTERVAL 1 SECOND WHERE id=?', [quote.json.quoteId]);
+  await lab.database.query('UPDATE checkout_quotes SET expires_at=NOW(3)-INTERVAL 1 SECOND WHERE id=?', [
+    quote.json.quoteId,
+  ]);
   const late = await lab.buy(quote.json.quoteId, code);
   expect(late.status).toBe(409);
   expect(late.json.error.code).toBe('QUOTE_CHANGED');
@@ -47,7 +56,10 @@ test('an expired quote is refused even though the campaign is still live', async
   expect(await lab.uses(id)).toBe(0);
 });
 
-test('campaign dates must be real: no end before start, no date without a time zone', async ({ lab, bffRequest: api }) => {
+test('campaign dates must be real: no end before start, no date without a time zone', async ({
+  lab,
+  bffRequest: api,
+}) => {
   const cases: Json[] = [
     { startsAt: at(60_000), endsAt: at(30_000) },
     { startsAt: '2027-01-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' },
@@ -112,7 +124,13 @@ test('the client cannot set prices or discounts', async ({ lab }) => {
     { lines: lab.lines().map((line) => ({ ...line, discountAmount: 9999 })) },
   ];
   for (const extra of attempts) {
-    const response = await lab.checkout({ checkoutId: newCheckoutId(lab.bag), lines: lab.lines(), couponCode: code, quoteId: quote.json.quoteId, ...extra });
+    const response = await lab.checkout({
+      checkoutId: newCheckoutId(lab.bag),
+      lines: lab.lines(),
+      couponCode: code,
+      quoteId: quote.json.quoteId,
+      ...extra,
+    });
     expect(response.status, JSON.stringify(extra)).toBe(400);
   }
   await unchanged(lab.bag, before);
@@ -209,7 +227,10 @@ test('a failed checkout does not use up the coupon', async ({ lab }) => {
   expect(broke.status).not.toBe(201);
   expect(await lab.uses(id)).toBe(0);
 
-  await lab.database.query('UPDATE user_wallet SET balance=? WHERE user_id=?', [lab.bag.snapshots[0].walletBalance, lab.bag.userId]);
+  await lab.database.query('UPDATE user_wallet SET balance=? WHERE user_id=?', [
+    lab.bag.snapshots[0].walletBalance,
+    lab.bag.userId,
+  ]);
   const retry = await lab.quote(lab.lines(), code);
   expect(retry.json.summary.discountTotal).toBe(3);
   expect((await lab.buy(retry.json.quoteId, code)).status).toBe(201);
@@ -236,7 +257,10 @@ test('a customer cannot create, publish or pause campaigns', async ({ lab, bffRe
   expect(created.status()).toBe(403);
   const { id } = await lab.live();
   for (const action of ['pause', 'publish', 'resume']) {
-    const response = await api.post(`/api/admin/promotions/${id}/${action}`, { headers: { 'Idempotency-Key': randomUUID(), 'If-Match': '2' }, data: {} });
+    const response = await api.post(`/api/admin/promotions/${id}/${action}`, {
+      headers: { 'Idempotency-Key': randomUUID(), 'If-Match': '2' },
+      data: {},
+    });
     expect(response.status(), action).toBe(403);
   }
   expect((await api.get('/api/admin/promotions')).status()).toBe(403);
@@ -244,28 +268,60 @@ test('a customer cannot create, publish or pause campaigns', async ({ lab, bffRe
 
 test('campaign values that would lose money or break pricing are rejected', async ({ lab, bffRequest: api }) => {
   const bad: Json[] = [
-    { value: 0 }, { value: -5 }, { value: 1.5 }, { value: '3' },
-    { kind: 'PERCENT', value: 10001 }, { kind: 'PERCENT', value: 0 }, { kind: 'FREE' },
-    { quota: 0 }, { quota: -1 }, { perUser: 0 }, { cap: 0 }, { minimum: -1 }, { priority: -1 },
-    { include: [] }, { include: ['everything'] }, { include: ['pokemon:0'] }, { include: ['item:-1'] },
-    { include: ["category:x'; DROP TABLE promotions;--"] }, { exclude: ['type:Fire'] },
-    { code: 'ab' }, { code: 'lower-case' }, { code: 'HAS SPACE' }, { code: 'X'.repeat(33) },
-    { mode: 'AUTO' /* an automatic campaign must not carry a code */ }, { mode: 'CODE', code: undefined }, { mode: 'WHATEVER' },
-    { tiers: [] }, { tiers: ['PLATINUM'] }, { kyc: [3] }, { kyc: [] }, { newDays: 0 }, { newDays: 366 },
-    { mode: 'TIER', code: undefined, grants: [0, 0, 0] }, { mode: 'TIER', code: undefined, grants: [21, 1, 1] },
-    { mode: 'TIER', code: undefined, grants: [1, 1] }, { mode: 'TIER', code: undefined, grants: [1, 1, 1], validityDays: 0 },
+    { value: 0 },
+    { value: -5 },
+    { value: 1.5 },
+    { value: '3' },
+    { kind: 'PERCENT', value: 10001 },
+    { kind: 'PERCENT', value: 0 },
+    { kind: 'FREE' },
+    { quota: 0 },
+    { quota: -1 },
+    { perUser: 0 },
+    { cap: 0 },
+    { minimum: -1 },
+    { priority: -1 },
+    { include: [] },
+    { include: ['everything'] },
+    { include: ['pokemon:0'] },
+    { include: ['item:-1'] },
+    { include: ["category:x'; DROP TABLE promotions;--"] },
+    { exclude: ['type:Fire'] },
+    { code: 'ab' },
+    { code: 'lower-case' },
+    { code: 'HAS SPACE' },
+    { code: 'X'.repeat(33) },
+    { mode: 'AUTO' /* an automatic campaign must not carry a code */ },
+    { mode: 'CODE', code: undefined },
+    { mode: 'WHATEVER' },
+    { tiers: [] },
+    { tiers: ['PLATINUM'] },
+    { kyc: [3] },
+    { kyc: [] },
+    { newDays: 0 },
+    { newDays: 366 },
+    { mode: 'TIER', code: undefined, grants: [0, 0, 0] },
+    { mode: 'TIER', code: undefined, grants: [21, 1, 1] },
+    { mode: 'TIER', code: undefined, grants: [1, 1] },
+    { mode: 'TIER', code: undefined, grants: [1, 1, 1], validityDays: 0 },
     { mode: 'TIER', code: undefined, grants: [1, 1, 1], validityDays: 366 },
-    { name: '' }, { name: 'x'.repeat(81) },
+    { name: '' },
+    { name: 'x'.repeat(81) },
   ];
   for (const over of bad) {
     const response = await api.post('/api/admin/promotions', { headers: lab.staff(), data: lab.config(over) });
     expect(response.status(), JSON.stringify(over)).toBe(400);
   }
-  const [rows] = await lab.database.query<RowDataPacket[]>("SELECT COUNT(*) n FROM promotions WHERE config->>'$.name' LIKE 'AB%'");
+  const [rows] = await lab.database.query<RowDataPacket[]>(
+    "SELECT COUNT(*) n FROM promotions WHERE config->>'$.name' LIKE 'AB%'",
+  );
   expect(Number(rows[0].n)).toBe(0);
 });
 
-test('campaign changes need the current version, and published campaigns cannot be edited in place', async ({ lab, bffRequest: api }) => {
+test('campaign changes need the current version, and published campaigns cannot be edited in place', async ({
+  lab,
+  bffRequest: api,
+}) => {
   const data = lab.config();
   const draft = await (await api.post('/api/admin/promotions', { headers: lab.staff(), data })).json();
   await lab.database.query('SELECT 1');
@@ -273,10 +329,19 @@ test('campaign changes need the current version, and published campaigns cannot 
   try {
     expect((await api.post(`${path}/publish`, { headers: lab.staff(), data: {} })).status()).toBe(428); // no If-Match
     expect((await api.post(`${path}/publish`, { headers: lab.staff(7), data: {} })).status()).toBe(412); // stale
-    expect((await api.post(`${path}/publish`, { headers: { Authorization: lab.staff().Authorization, 'If-Match': '1' }, data: {} })).status()).toBe(400); // no Idempotency-Key
+    expect(
+      (
+        await api.post(`${path}/publish`, {
+          headers: { Authorization: lab.staff().Authorization, 'If-Match': '1' },
+          data: {},
+        })
+      ).status(),
+    ).toBe(400); // no Idempotency-Key
     expect((await api.post(`${path}/publish`, { headers: lab.staff(1), data: {} })).status()).toBe(200);
     expect((await api.post(`${path}/publish`, { headers: lab.staff(2), data: {} })).status()).toBe(412); // already live
-    expect((await api.post(`${path}/edit`, { headers: lab.staff(2), data: { ...data, value: 9999 } })).status()).toBe(412); // live discount stays as published
+    expect((await api.post(`${path}/edit`, { headers: lab.staff(2), data: { ...data, value: 9999 } })).status()).toBe(
+      412,
+    ); // live discount stays as published
     expect((await api.post(`${path}/resume`, { headers: lab.staff(2), data: {} })).status()).toBe(412); // not paused
     expect((await api.post(`${path}/pause`, { headers: lab.staff(2), data: {} })).status()).toBe(200);
     expect((await api.post(`${path}/pause`, { headers: lab.staff(3), data: {} })).status()).toBe(412); // already paused
@@ -294,7 +359,10 @@ test('two live campaigns cannot share one code', async ({ lab, bffRequest: api }
   try {
     const publish = await api.post(`/api/admin/promotions/${draft.id}/publish`, { headers: lab.staff(1), data: {} });
     expect(publish.status()).toBe(409);
-    const [rows] = await lab.database.query<RowDataPacket[]>("SELECT COUNT(*) n FROM promotions WHERE code=? AND state='PUBLISHED'", [first.code]);
+    const [rows] = await lab.database.query<RowDataPacket[]>(
+      "SELECT COUNT(*) n FROM promotions WHERE code=? AND state='PUBLISHED'",
+      [first.code],
+    );
     expect(Number(rows[0].n)).toBe(1);
   } finally {
     await lab.database.query('DELETE FROM promotions WHERE id=?', [draft.id]);
@@ -305,7 +373,8 @@ test('a personal coupon belongs to its owner, dies at expiry and works once', as
   test.setTimeout(60_000);
   const { id, name } = await lab.live({ mode: 'TIER', code: undefined, grants: [1, 1, 1], quota: 3 });
   const grant = await grantFor(lab, api, name);
-  const row = async () => (await lab.database.query<RowDataPacket[]>('SELECT * FROM coupon_grants WHERE code=?', [grant.code]))[0][0];
+  const row = async () =>
+    (await lab.database.query<RowDataPacket[]>('SELECT * FROM coupon_grants WHERE code=?', [grant.code]))[0][0];
 
   // someone else's coupon
   const { user_id: owner, slot } = await row();

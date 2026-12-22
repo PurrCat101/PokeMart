@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import React from "react";
-import { Queue } from "./claims/Queue";
-import { Resource } from "./Resource";
-import { cx, money } from "./ui";
+import React from 'react';
+import { Queue } from './claims/Queue';
+import { Resource } from './Resource';
+import { cx, money } from './ui';
 
 type Profile = {
   tier: string;
@@ -18,16 +18,21 @@ type PointEntry = { earnedPoints: number; sourceId: string };
 type CouponItem = { code: string; name: string; endsAt: string; state: string };
 
 const TIER_STYLE: Record<string, string> = {
-  BRONZE: "border-amber-700/40 bg-amber-50 text-amber-900",
-  SILVER: "border-zinc-400 bg-zinc-100 text-zinc-800",
-  GOLD: "border-yellow-600/50 bg-yellow-50 text-yellow-900",
+  BRONZE: 'border-amber-700/40 bg-amber-50 text-amber-900',
+  SILVER: 'border-zinc-400 bg-zinc-100 text-zinc-800',
+  GOLD: 'border-yellow-600/50 bg-yellow-50 text-yellow-900',
 };
 
 function dateBangkok(value: string): string {
-  return new Date(value).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok" });
+  return new Date(value).toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok' });
 }
 
-export function Section({ title, hint, children, ...rest }: { title: string; hint?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
+export function Section({
+  title,
+  hint,
+  children,
+  ...rest
+}: { title: string; hint?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   return (
     <section className="rounded-lg border border-line bg-surface" {...rest}>
       <div className="border-b border-line px-5 py-3">
@@ -58,24 +63,42 @@ export function MembershipSummary() {
           <div className="flex flex-wrap items-center gap-3">
             <span
               data-testid="membership-tier"
-              className={cx("rounded-md border px-2.5 py-1 text-xs font-bold tracking-wide", TIER_STYLE[p.tier] ?? "border-line bg-surface-2 text-fg")}
+              className={cx(
+                'rounded-md border px-2.5 py-1 text-xs font-bold tracking-wide',
+                TIER_STYLE[p.tier] ?? 'border-line bg-surface-2 text-fg',
+              )}
             >
               {p.tier}
             </span>
             <p className="text-fg-muted">
-              <span data-testid="membership-points" className="font-mono text-2xl font-bold tabular-nums text-fg">
+              <span
+                data-testid="membership-points"
+                className="font-mono text-2xl font-bold tabular-nums text-fg"
+              >
                 {p.pointsBalance.toLocaleString()}
-              </span>{" "}
+              </span>{' '}
               points
             </p>
           </div>
           <dl className="grid gap-3 sm:grid-cols-2">
-            <Stat label="Completed orders this half-year" value={String(p.progress.orderCount)} testId="membership-orders" />
-            <Stat label="Eligible spend this half-year" value={money(p.progress.netSpend)} testId="membership-spend" />
+            <Stat
+              label="Completed orders this half-year"
+              value={String(p.progress.orderCount)}
+              testId="membership-orders"
+            />
+            <Stat
+              label="Eligible spend this half-year"
+              value={money(p.progress.netSpend)}
+              testId="membership-spend"
+            />
           </dl>
           <p className="text-xs text-fg-muted">
-            Projected tier on {dateBangkok(p.nextEvaluationAt)}: <span className="font-semibold text-fg">{p.projectedTier}</span>. Points reset every 1 January.
-            <span className="sr-only"> {p.progress.orderCount} completed orders · {money(p.progress.netSpend)} eligible this half-year</span>
+            Projected tier on {dateBangkok(p.nextEvaluationAt)}:{' '}
+            <span className="font-semibold text-fg">{p.projectedTier}</span>. Points reset every 1 January.
+            <span className="sr-only">
+              {' '}
+              {p.progress.orderCount} completed orders · {money(p.progress.netSpend)} eligible this half-year
+            </span>
           </p>
         </div>
       )}
@@ -94,7 +117,9 @@ export function PointsHistory() {
                 <span className="min-w-0 truncate font-mono text-xs text-fg-muted" title={e.sourceId}>
                   {e.sourceId}
                 </span>
-                <span className="shrink-0 font-mono font-semibold tabular-nums text-ok">+{e.earnedPoints}</span>
+                <span className="shrink-0 font-mono font-semibold tabular-nums text-ok">
+                  +{e.earnedPoints}
+                </span>
               </li>
             ))}
           </ul>
@@ -118,10 +143,13 @@ export function CouponList() {
               <li key={c.code} className="rounded-md border border-line bg-surface-2 px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-medium">{c.name}</p>
-                  <span className="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium">{c.state}</span>
+                  <span className="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium">
+                    {c.state}
+                  </span>
                 </div>
                 <p className="mt-1 text-xs text-fg-muted">
-                  Valid until <span className="font-mono tabular-nums">{new Date(c.endsAt).toLocaleString()}</span>
+                  Valid until{' '}
+                  <span className="font-mono tabular-nums">{new Date(c.endsAt).toLocaleString()}</span>
                 </p>
                 <code className="mt-2 block break-all font-mono text-xs select-all">{c.code}</code>
               </li>

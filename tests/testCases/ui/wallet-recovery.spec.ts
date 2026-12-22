@@ -9,16 +9,16 @@ test('wallet follows the same top-up after a lost response and reload', async ({
   let id = '';
   let posts = 0;
   let completed = false;
-  await page.route('**/api/wallet/top-ups', route => {
+  await page.route('**/api/wallet/top-ups', (route) => {
     posts++;
     id = route.request().postDataJSON().topUpId;
     return route.abort();
   });
-  await page.route('**/api/wallet/top-ups/*', route => {
+  await page.route('**/api/wallet/top-ups/*', (route) => {
     expect(route.request().url()).toContain('/top-ups/' + id);
     return route.fulfill({ json: { topUpId: id, amount: 100, status: completed ? 'COMPLETED' : 'UNKNOWN' } });
   });
-  await page.route('**/api/wallet/payment-methods', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/wallet/payment-methods', (route) => route.fulfill({ json: { items: [] } }));
   await page.goto('/');
   await page.getByTestId('sign-in').click();
   await page.getByTestId('login-email').fill(testConfig.auth.email);
@@ -29,7 +29,7 @@ test('wallet follows the same top-up after a lost response and reload', async ({
   const history = page.getByTestId('wallet-history');
   await expect(history.getByTestId('ledger-entries').getByRole('listitem').first()).toBeVisible();
   await history.getByRole('combobox').selectOption('OPENING');
-  await history.getByRole('button', {name:'Filter'}).click();
+  await history.getByRole('button', { name: 'Filter' }).click();
   await expect(history.getByRole('listitem')).toHaveCount(1);
   await expect(history.getByRole('listitem')).toContainText('OPENING');
   await expect(history.getByRole('listitem')).toContainText('••••');
@@ -43,8 +43,9 @@ test('wallet follows the same top-up after a lost response and reload', async ({
   await page.getByTestId('otp-input').fill('123456');
   await page.getByTestId('otp-submit').click();
   await expect(page.getByTestId('topup-status')).toContainText('Checking');
-  const restored = page.waitForResponse(response =>
-    response.request().method() === 'GET' && response.url().endsWith('/api/wallet/top-ups/' + id));
+  const restored = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && response.url().endsWith('/api/wallet/top-ups/' + id),
+  );
   await page.reload();
   expect((await restored).ok()).toBeTruthy();
   await expect(page.getByTestId('topup-status')).toContainText('Checking');
@@ -63,7 +64,15 @@ const CARD = { id: 'card-stub-1', brand: 'VISA', last4: '1111', expMonth: 12, ex
 const unavailable = (route: Route) =>
   route.fulfill({
     status: 503,
-    json: { error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Unavailable', requestId: 'wallet-stub', retryable: true, details: [] } },
+    json: {
+      error: {
+        code: 'DEPENDENCY_UNAVAILABLE',
+        message: 'Unavailable',
+        requestId: 'wallet-stub',
+        retryable: true,
+        details: [],
+      },
+    },
   });
 
 type Stub = { posted: string[]; looked: string[]; cardListDown: boolean; cards: (typeof CARD)[] };
@@ -161,7 +170,9 @@ test('UI-WALLET-STORAGE a completed top-up stays completed when its saved id can
   expect(stub.posted).toHaveLength(1);
 });
 
-test('UI-WALLET-STORAGE a lost answer is recovered with the same id even when the id cannot be deleted', async ({ page }) => {
+test('UI-WALLET-STORAGE a lost answer is recovered with the same id even when the id cannot be deleted', async ({
+  page,
+}) => {
   await installStorageFaults(page, 'wallet:pending:');
   const stub = await stubWallet(page, 'lose');
   await openWallet(page);
@@ -177,7 +188,9 @@ test('UI-WALLET-STORAGE a lost answer is recovered with the same id even when th
   expect(new Set(stub.looked)).toEqual(new Set(stub.posted));
 });
 
-test('UI-WALLET-STALE a failed account reload after a top-up warns and can be retried without paying again', async ({ page }) => {
+test('UI-WALLET-STALE a failed account reload after a top-up warns and can be retried without paying again', async ({
+  page,
+}) => {
   const stub = await stubWallet(page);
   await openWallet(page);
   let accountDown = true;
@@ -195,7 +208,9 @@ test('UI-WALLET-STALE a failed account reload after a top-up warns and can be re
   expect(stub.posted).toHaveLength(1);
 });
 
-test('UI-WALLET-STALE a failed card list reload after adding and removing a card warns and can be retried', async ({ page }) => {
+test('UI-WALLET-STALE a failed card list reload after adding and removing a card warns and can be retried', async ({
+  page,
+}) => {
   const stub = await stubWallet(page);
   await openWallet(page);
 

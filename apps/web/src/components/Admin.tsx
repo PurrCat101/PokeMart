@@ -2,13 +2,12 @@
 import { useState } from 'react';
 import { Resource, type Send } from './Resource';
 import { Button, StatusBadge, cx, money } from './ui';
-import {type Promotion,type Config, campaignPath, bangkok} from './campaign';
-import {CampaignEditor} from './CampaignEditor';
-export {CampaignEditor};
-export type {Config,Promotion};
+import { type Promotion, type Config, campaignPath, bangkok } from './campaign';
+import { CampaignEditor } from './CampaignEditor';
+export { CampaignEditor };
+export type { Config, Promotion };
 // Back office screens (specs/18-back-office.md). Each export is one page under /admin. The BFF checks the role on
 // every request; the layout only decides what to show.
-
 
 export function PromotionsAdmin() {
   const [draft, setDraft] = useState<Promotion>();
@@ -36,9 +35,7 @@ export function PromotionsAdmin() {
                 onClick={() => setTab(id)}
                 className={cx(
                   '-mb-px border-b-2 px-4 py-2 text-sm font-semibold',
-                  tab === id
-                    ? 'border-brand text-fg'
-                    : 'border-transparent text-fg-muted hover:text-fg',
+                  tab === id ? 'border-brand text-fg' : 'border-transparent text-fg-muted hover:text-fg',
                 )}
               >
                 {text}
@@ -111,18 +108,9 @@ export function PromotionsAdmin() {
   );
 }
 
-function PromotionRow({
-  p,
-  send,
-  edit,
-}: {
-  p: Promotion;
-  send: Send;
-  edit: () => void;
-}) {
+function PromotionRow({ p, send, edit }: { p: Promotion; send: Send; edit: () => void }) {
   const [confirming, setConfirming] = useState(false);
-  const action =
-    p.state === 'PUBLISHED' ? 'pause' : p.state === 'PAUSED' ? 'resume' : 'publish';
+  const action = p.state === 'PUBLISHED' ? 'pause' : p.state === 'PAUSED' ? 'resume' : 'publish';
   return (
     <article className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -134,9 +122,7 @@ function PromotionRow({
       <p className="text-sm">
         {p.config.mode} ·{' '}
         <span className="font-mono tabular-nums">
-          {p.config.kind === 'PERCENT'
-            ? p.config.value / 100 + '%'
-            : money(p.config.value)}
+          {p.config.kind === 'PERCENT' ? p.config.value / 100 + '%' : money(p.config.value)}
         </span>{' '}
         · {p.config.include.join(', ')}
       </p>
@@ -208,7 +194,10 @@ export function CouponRunsAdmin() {
         cutoff: string;
         reason: string;
       }[];
-    }> path="/api/admin/coupon-runs" revalidate>
+    }>
+      path="/api/admin/coupon-runs"
+      revalidate
+    >
       {({ items }, send, reload) => (
         <div className="space-y-3" data-testid="coupon-run-list">
           <div className="flex items-center justify-between gap-3">
@@ -239,10 +228,7 @@ export function CouponRunsAdmin() {
                   <div className="flex items-center gap-2">
                     <StatusBadge state={r.status} />
                     {r.status === 'FAILED' && (
-                      <Button
-                        size="sm"
-                        onClick={() => send('/api/admin/coupon-runs/' + r.id + '/retry', {})}
-                      >
+                      <Button size="sm" onClick={() => send('/api/admin/coupon-runs/' + r.id + '/retry', {})}>
                         Retry
                       </Button>
                     )}

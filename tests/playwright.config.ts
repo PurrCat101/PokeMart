@@ -6,10 +6,15 @@ export default defineConfig({
   timeout: 15_000,
   fullyParallel: false,
   workers: 1,
-  reporter:
-    process.env.QA_ALLURE === '1'
-      ? [['list'], ['html', { open: 'never' }], ['allure-playwright', { resultsDir: 'allure-results', detail: false }]]
-      : [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    ...(process.env.QA_ALLURE === '1'
+      ? [['allure-playwright', { resultsDir: 'allure-results', detail: false }] as const]
+      : []),
+    // On GitHub, the job summary shows failed and skipped tests apart.
+    ...(process.env.GITHUB_STEP_SUMMARY ? [['./support/reporters/ciSummary.ts'] as const] : []),
+  ],
   webServer: process.env.WEB_BASE_URL
     ? undefined
     : {
