@@ -1,0 +1,30 @@
+export type Config = {
+  name: string;
+  mode: string;
+  code?: string;
+  kind: string;
+  value: number;
+  startsAt: string;
+  endsAt: string;
+  include: string[];
+  exclude: string[];
+  minimum: number;
+  priority: number;
+  quota?: number;
+  perUser?: number;
+  cap?: number;
+  newDays?: number;
+  firstOnly?: boolean;
+  tiers?: string[];
+  kyc?: number[];
+  grants?: number[];
+  schedule?: string;
+  issueTime?: string;
+  validityDays?: number;
+  monthEnd?: boolean;
+};
+export type Promotion = { id: string; config: Config; version: number; state: string };
+export const campaignPath = '/api/admin/promotions';
+export const tiers = ['BRONZE', 'SILVER', 'GOLD'];
+export const bangkok = (value?: string) =>
+  value ? new Date(Date.parse(value) + 25200000).toISOString().slice(0, 16) : '';

@@ -99,7 +99,7 @@ npm run test:e2e
 
 ราคา Pokémon ใช้ base experience คำนวณแล้วปัดทีละ 50 ส่วน Item ใช้ PokéAPI cost เมื่อมีค่า ข้อมูลตั้งต้นอยู่ใน `010_reference_pokemon.sql`, `011_reference_items.sql` และ `012_seed_catalog.sql` โดย Pokémon และ Item ทั่วไปต้องมี KYC level 1 ส่วน Item ระดับ Master เช่น Master Ball และยาระดับสูงต้องมี level 2
 
-เมื่อ cost เป็น 0 และราคาเดิมเป็น 100 ระบบใช้ [ราคาตั้งต้นของร้าน](../database/seed/022_item_prices.sql) ผ่าน Liquibase changeset 006-item-prices ครั้งเดียว ของที่มีลำดับความสามารถกำหนดราคาเป็นรายชิ้น เช่น Potion 120, Super Potion 300, Hyper Potion 600 และ Max Potion 950 ส่วนรายการอื่นใช้ช่วงราคาตามหมวดและ CRC32 ของชื่อเพื่อให้ได้ราคาเดิมทุกครั้งที่สร้างฐานใหม่ ราคาที่ใช้ซื้อจริงมาจาก `listings.price` ประวัติการซื้อเก็บราคาเดิมตอนสั่งซื้อ
+เมื่อ cost เป็น 0 และราคาเดิมเป็น 100 ระบบใช้ [ราคาตั้งต้นของร้าน](../database/seed/022_item_prices.sql) ผ่าน Liquibase changeset v2-001-seed ครั้งเดียว ของที่มีลำดับความสามารถกำหนดราคาเป็นรายชิ้น เช่น Potion 120, Super Potion 300, Hyper Potion 600 และ Max Potion 950 ส่วนรายการอื่นใช้ช่วงราคาตามหมวดและ CRC32 ของชื่อเพื่อให้ได้ราคาเดิมทุกครั้งที่สร้างฐานใหม่ ราคาที่ใช้ซื้อจริงมาจาก `listings.price` ประวัติการซื้อเก็บราคาเดิมตอนสั่งซื้อ
 
 ที่มาข้อมูล: [PokeAPI REST API](https://pokeapi.co/). ตรวจสอบ license/attribution ก่อนนำ snapshot ไปแจกจ่ายต่อ
 
@@ -115,8 +115,7 @@ npm run test:e2e
 
 - ใช้ `userId`, `user_id`, `users`, `user_wallet` และ `user_inventory` ให้สอดคล้องกัน
 - มี local demo login ด้วย email/password และ JWT สำหรับฝึก; ยังไม่ใช่ production-grade authentication
-- Schema และ seed data ถูกจัดการด้วย Liquibase (`database/liquibase/db.changelog-master.yaml`); `make up` รัน migration ให้เองก่อนที่ API/BFF จะเริ่ม, ไฟล์ `database/migrations/001-006` เป็นประวัติที่รวมอยู่ใน baseline แล้ว
-- Volume เดิมที่มีตาราง `idempotency_keys` ให้รัน `database/migrations/002_drop_idempotency_keys.sql` หลัง migration 001
+- Schema และ seed data ถูกจัดการด้วย Liquibase (`database/liquibase/db.changelog-master.yaml`); `make up` รัน migration ให้เองก่อนที่ API/BFF จะเริ่ม ([baseline v2](../database/README.md#baseline-v2))
 
 ### Reference-data seed
 
@@ -166,4 +165,4 @@ npm run test:e2e
 
 - `.env` ใช้สำหรับ local development เท่านั้น ห้ามใส่ credentials จริงหรือ commit secret
 - `make fresh` และ `make db-reset` เป็นคำสั่งทำลายข้อมูลใน local database volume ใช้เฉพาะเมื่อต้องการลบข้อมูลทดสอบทั้งหมด ห้ามใช้กับ shared/production environment
-- Authentication ปัจจุบันเป็น fixed development identity ไม่เหมาะกับ production
+- Authentication ใช้บัญชี seed และ secret สำหรับ local ไม่มี signup, reset password หรือ rate limiting แบบ production จึงไม่เหมาะกับ production

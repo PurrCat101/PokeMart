@@ -22,19 +22,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the formatting check compares with the base branch
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Typecheck services
+      - name: Check formatting of changed TypeScript files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          for app in bff pokemart-api payment-mock kyc-api shipping-mock notification-service notification-provider-mock web; do
-            echo "== apps/$app"
-            npx tsc --noEmit -p apps/$app/tsconfig.json
-          done
-      - name: Typecheck tests
-        run: npx tsc --noEmit -p tests/tsconfig.json
+          git diff --name-only --diff-filter=ACMR "$BASE...HEAD" -- '*.ts' '*.tsx' |
+            xargs --no-run-if-empty npx prettier --check
+      - run: npm run typecheck
+      - run: npm run lint:services
+      - run: npm run test:unit
       - name: Lint web
         run: npm run lint:web
 
@@ -69,6 +72,74 @@ jobs:
           name: playwright-report
           path: tests/playwright-report
           retention-days: 7
+
+  database-migrations:
+    # A new database and an upgrade of a pre-baseline one must end with the same schema and nothing pending.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the upgrade path checks out an older revision
+      - run: bash scripts/verify-migrations.sh
+
+  observability:
+    needs: [typecheck-and-lint, wiremock-contract]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WEB_BASE_URL: http://localhost:4003 # these tests use no browser; do not start the web app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the stack with Grafana, Loki and Prometheus
+        run: |
+          docker compose --profile observability up -d --build
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:4001/ready >/dev/null && curl -sf http://localhost:4300/api/health >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose logs --tail=100
+          exit 1
+      - run: npm run test:observability
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose --profile observability down -v
+
+  slow-session:
+    # AUTH-RF-07f waits 31 real minutes for the idle timeout, so it has its own job.
+    needs: [typecheck-and-lint, wiremock-contract]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      WEB_BASE_URL: http://localhost:4003
+      SLOW_AUTH_TESTS: '1'
+      LOKI_URL: ''
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the stack
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:4001/ready >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose logs --tail=100
+          exit 1
+      # Call Playwright directly: the root npm script runs a second npm, which drops the --grep flag.
+      - run: npx playwright test --config tests/playwright.config.ts --project=api --grep AUTH-RF-07f
+      - name: Stop the stack
+        if: ${{ always() }}
+        run: docker compose down -v
 
   integration:
     # Real stack, real browser: api, pokeapi, e2e, kyc, items, ui, notifications and shipping. Needs the fast jobs to pass first,

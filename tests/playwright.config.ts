@@ -6,15 +6,23 @@ export default defineConfig({
   timeout: 15_000,
   fullyParallel: false,
   workers: 1,
-  reporter: process.env.QA_ALLURE === '1'
-    ? [['list'], ['html', { open: 'never' }], ['allure-playwright', { resultsDir: 'allure-results', detail: false }]]
-    : [['list'], ['html', { open: 'never' }]],
-  webServer: process.env.WEB_BASE_URL ? undefined : {
-    command: 'npm --prefix .. run dev',
-    url: 'http://localhost:4003',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    ...(process.env.QA_ALLURE === '1'
+      ? [['allure-playwright', { resultsDir: 'allure-results', detail: false }] as const]
+      : []),
+    // On GitHub, the job summary shows failed and skipped tests apart.
+    ...(process.env.GITHUB_STEP_SUMMARY ? [['./support/reporters/ciSummary.ts'] as const] : []),
+  ],
+  webServer: process.env.WEB_BASE_URL
+    ? undefined
+    : {
+        command: 'npm --prefix .. run dev',
+        url: 'http://localhost:4003',
+        reuseExistingServer: !process.env.CI,
+        timeout: 120_000,
+      },
   projects: [
     {
       name: 'real-state-setup',
@@ -33,14 +41,26 @@ export default defineConfig({
     },
     {
       name: 'api',
-      testMatch: ['auth/**/*.spec.ts', 'pokemon/**/*.spec.ts', 'purchases/validation.spec.ts', 'purchases/read.spec.ts'],
+      testMatch: [
+        'auth/**/*.spec.ts',
+        'pokemon/**/*.spec.ts',
+        'purchases/validation.spec.ts',
+        'purchases/read.spec.ts',
+      ],
       testIgnore: ['PokeAPI/**'],
       dependencies: ['real-state-setup'],
       use: { baseURL: testConfig.bffBaseUrl },
     },
     {
       name: 'e2e',
-      testMatch: ['e2e/**/*.spec.ts', 'purchases/retry.spec.ts', 'purchases/business-errors.spec.ts', 'purchases/concurrency.spec.ts', 'purchases/lifecycle.spec.ts'],
+      testMatch: [
+        'e2e/**/*.spec.ts',
+        'purchases/retry.spec.ts',
+        'purchases/business-errors.spec.ts',
+        'purchases/concurrency.spec.ts',
+        'purchases/lifecycle.spec.ts',
+        'purchases/transaction.spec.ts',
+      ],
       testIgnore: ['**/PokeAPI/**'],
       dependencies: ['real-state-setup'],
       use: { baseURL: testConfig.bffBaseUrl },

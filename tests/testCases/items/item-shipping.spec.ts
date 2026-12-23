@@ -8,11 +8,18 @@ import { ShippingWorker } from '../../../apps/pokemart-api/src/shipping-worker';
 // worker hands to the provider, and GET /api/purchases/{id}/shipment reports it.
 // The scenario account is level 1 (buys ordinary items).
 
-test('ITEM-SHIP-001 an item order starts waiting for shipment, then gets a tracking number from the worker', async ({ kycAccount }) => {
+test('ITEM-SHIP-001 an item order starts waiting for shipment, then gets a tracking number from the worker', async ({
+  kycAccount,
+}) => {
   const { api, database, userId } = await kycAccount('basic-item');
   await database.query('DELETE FROM purchases WHERE user_id=? AND kind="ITEM"', [userId]);
   const purchaseId = newPurchaseId();
-  const worker = new ShippingWorker({ shippingBaseUrl: 'http://localhost:4002', requestTimeoutMs: 1000, batchSize: 1000, logger: () => undefined });
+  const worker = new ShippingWorker({
+    shippingBaseUrl: testConfig.shippingMockBaseUrl,
+    requestTimeoutMs: 1000,
+    batchSize: 1000,
+    logger: () => undefined,
+  });
 
   try {
     const bought = await api.post('/api/purchases', { data: { purchaseId, itemId: kycCatalog.itemId, quantity: 1 } });
@@ -39,7 +46,10 @@ test('ITEM-SHIP-001 an item order starts waiting for shipment, then gets a track
   }
 });
 
-test('ITEM-SHIP-002 the item shipment endpoint rejects a bad id, an unknown order and a missing token', async ({ kycAccount, playwright }) => {
+test('ITEM-SHIP-002 the item shipment endpoint rejects a bad id, an unknown order and a missing token', async ({
+  kycAccount,
+  playwright,
+}) => {
   const { api } = await kycAccount('basic-item');
 
   const malformed = await api.get('/api/purchases/not-a-uuid/shipment');

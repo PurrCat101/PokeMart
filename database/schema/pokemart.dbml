@@ -24,7 +24,7 @@ Table item_reference {
 }
 
 Table listings {
-  id bigint [pk, increment, not null]
+  id "bigint unsigned" [pk, increment, not null]
   pokemon_source_id int [note: 'Set for a Pokémon listing; NULL for an item listing.']
   item_source_id int [note: 'Set for an item listing; NULL for a Pokémon listing.']
   price int [not null]
@@ -61,6 +61,7 @@ Table users {
 Table user_wallet {
   user_id varchar(64) [pk, not null]
   balance int [not null]
+  ledger_seq "bigint unsigned" [not null, default: 0, note: 'Last wallet_entries.seq used by this wallet.']
 
   checks {
     `balance >= 0` [name: 'chk_wallet_balance']
@@ -68,7 +69,7 @@ Table user_wallet {
 }
 
 Table user_inventory {
-  id bigint [pk, increment, not null]
+  id "bigint unsigned" [pk, increment, not null]
   user_id varchar(64) [not null]
   pokemon_source_id int [note: 'Set for a Pokémon row; NULL for an item row.']
   item_source_id int [note: 'Set for an item row; NULL for a Pokémon row.']
@@ -106,8 +107,13 @@ Table purchases {
   total_price int [not null, note: 'Price snapshot at purchase time.']
   checkout_id char(36) [note: 'The bag this purchase was bought with (POST /checkouts); NULL for single purchases.']
   created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  discount_amount int [not null, default: 0]
+  net_amount bigint [note: 'STORED generated column: total_price - discount_amount.']
 
   indexes {
+    pokemon_source_id [name: 'fk_purchase_pokemon']
+    item_source_id [name: 'fk_purchase_item']
+    (user_id, created_at, id) [name: 'idx_purchase_user_created', note: 'created_at and id are DESC in the MySQL schema']
     checkout_id [name: 'idx_purchase_checkout']
     (user_id, kind, created_at, id) [name: 'idx_purchase_user_kind_created', note: 'created_at and id are DESC in the MySQL schema']
   }
@@ -116,6 +122,7 @@ Table purchases {
     `quantity between 1 and 99` [name: 'chk_purchase_quantity']
     `(pokemon_source_id is null) <> (item_source_id is null)` [name: 'chk_purchase_one_product']
     `total_price = unit_price * quantity` [name: 'chk_purchase_total']
+    `discount_amount between 0 and total_price` [name: 'purchases_chk_1']
   }
 
   Note: 'One order table for Pokémon and item purchases (migration 008 folded item_purchases in). Snapshots pricing and references the product, not the shop listing.'
@@ -124,7 +131,7 @@ Table purchases {
 Table shipments {
   purchase_id char(36) [pk, not null, note: 'One shipment per order; same value as purchases.id.']
   processing_status "enum('PENDING','PROCESSING','RETRY_WAIT','LABEL_CREATED','FAILED','UNKNOWN')" [not null, default: 'PENDING', note: 'Worker queue and retry lifecycle.']
-  delivery_status "enum('WAITING_FOR_SHIPMENT','LABEL_CREATED','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED','DELIVERY_FAILED')" [not null, default: 'WAITING_FOR_SHIPMENT', note: 'Customer-facing delivery progress.']
+  delivery_status "enum('WAITING_FOR_SHIPMENT','LABEL_CREATED','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED','DELIVERY_FAILED','REFUSED')" [not null, default: 'WAITING_FOR_SHIPMENT', note: 'Customer-facing delivery progress.']
   provider_shipment_id varchar(128)
   tracking_number varchar(128)
   attempt_count "int unsigned" [not null, default: 0]
@@ -134,6 +141,7 @@ Table shipments {
   last_error_message varchar(512)
   created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
   updated_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`, note: 'ON UPDATE CURRENT_TIMESTAMP(3) in the MySQL schema']
+  delivered_at timestamp(3)
 
   indexes {
     (processing_status, next_attempt_at) [name: 'idx_shipment_due_work']
@@ -159,8 +167,10 @@ Table top_ups {
   claimed_until timestamp(3)
   created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
   updated_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`, note: 'ON UPDATE CURRENT_TIMESTAMP(3) in the MySQL schema']
+  payment_method_id char(36) [note: 'payment_methods.id when a saved card paid; no foreign key.']
 
   indexes {
+    payment_method_id [name: 'idx_top_ups_payment_method']
     (status, next_attempt_at) [name: 'idx_top_up_due_work']
     (status, claimed_until) [name: 'idx_top_up_lease']
   }
@@ -170,6 +180,419 @@ Table top_ups {
   }
 
   Note: 'Wallet top-up through the payment provider; credited to user_wallet when COMPLETED.'
+}
+
+Table admin_roles {
+  user_id varchar(64) [pk, not null]
+  role "enum('MARKETING','ADMIN')" [not null]
+
+  Note: 'Back-office role of a user.'
+}
+
+Table admin_audit_log {
+  id bigint [pk, increment, not null]
+  actor varchar(64)
+  action varchar(100)
+  entity_id varchar(64)
+  details json
+  created_at timestamp(3) [default: `CURRENT_TIMESTAMP(3)`]
+
+  Note: 'Back-office changes.'
+}
+
+Table auth_sessions {
+  session_id char(36) [pk, not null]
+  user_id varchar(64) [not null]
+  created_at datetime(3) [not null]
+  expires_at datetime(3) [not null]
+  idle_expires_at datetime(3) [not null]
+  last_used_at datetime(3)
+  revoked_at datetime(3)
+  revoke_reason "enum('LOGOUT','ROTATION_REUSE','USER_REVOKED_ALL','ADMIN')"
+
+  indexes {
+    (user_id, revoked_at) [name: 'idx_auth_sessions_user']
+  }
+
+  Note: 'One login session; refresh tokens belong to it.'
+}
+
+Table auth_refresh_tokens {
+  token_id char(36) [pk, not null]
+  session_id char(36) [not null]
+  token_hash char(64) [not null, unique]
+  issued_at datetime(3) [not null]
+  used_at datetime(3)
+
+  indexes {
+    session_id [name: 'idx_auth_refresh_session']
+  }
+
+  Note: 'Single-use refresh tokens, stored as hashes.'
+}
+
+Table payment_methods {
+  id char(36) [pk, not null]
+  user_id varchar(64) [not null]
+  provider_method_id varchar(64) [not null, unique]
+  brand varchar(20) [not null]
+  last4 char(4) [not null]
+  exp_month "tinyint unsigned" [not null]
+  exp_year "smallint unsigned" [not null]
+  created_at datetime(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  provider_fingerprint varchar(64) [note: 'Card fingerprint from the provider, not the card number.']
+
+  indexes {
+    (user_id, provider_fingerprint, exp_month, exp_year) [unique, name: 'uq_saved_card']
+    (user_id, created_at) [name: 'idx_payment_methods_user']
+  }
+
+  checks {
+    `exp_month between 1 and 12` [name: 'chk_payment_methods_month']
+  }
+
+  Note: 'Saved cards. The same card cannot be saved twice by one user.'
+}
+
+Table wallet_entries {
+  user_id varchar(64) [not null]
+  seq "bigint unsigned" [not null]
+  entry_id char(36) [not null, unique]
+  kind "enum('OPENING','TOP_UP','PURCHASE','CHECKOUT','REFUND')" [not null]
+  reference_id varchar(64) [not null]
+  delta bigint [not null]
+  balance_after bigint [not null]
+  occurred_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+
+  indexes {
+    (user_id, seq) [pk]
+    (kind, reference_id) [unique, name: 'kind']
+    (user_id, kind, seq) [name: 'user_id']
+  }
+
+  checks {
+    `balance_after >= 0` [name: 'wallet_entries_chk_1']
+    `(kind = 'OPENING' and seq = 1 and delta = balance_after) or (kind in ('PURCHASE','CHECKOUT') and delta < 0) or (kind in ('TOP_UP','REFUND') and delta > 0)` [name: 'wallet_entries_chk_2']
+  }
+
+  Note: 'Append-only wallet ledger.'
+}
+
+Table wallet_refunds {
+  refund_id char(36) [pk, not null]
+  claim_id char(36) [not null, unique]
+  user_id varchar(64)
+  amount int [not null]
+  wallet_entry_id char(36) [not null, unique]
+  posted_at timestamp(3) [default: `CURRENT_TIMESTAMP(3)`]
+
+  checks {
+    `amount > 0` [name: 'wallet_refunds_chk_1']
+  }
+
+  Note: 'One refund per claim, tied to its ledger entry.'
+}
+
+Table checkout_quotes {
+  id char(36) [pk, not null]
+  user_id varchar(64) [not null]
+  fingerprint char(64) [not null]
+  expires_at timestamp(3) [not null]
+  used_at timestamp(3)
+
+  indexes {
+    expires_at [name: 'expires_at']
+  }
+
+  Note: 'Price quote a checkout is allowed to use once.'
+}
+
+Table commerce_actions {
+  actor varchar(64) [not null]
+  action_key char(36) [not null]
+  fingerprint char(64) [not null]
+  result json
+
+  indexes {
+    (actor, action_key) [pk]
+  }
+
+  Note: 'Idempotency record of commerce actions.'
+}
+
+Table sales {
+  source_kind "enum('PURCHASE','CHECKOUT')" [not null]
+  source_id char(36) [not null]
+  user_id varchar(64) [not null]
+  subtotal bigint [not null]
+  discount_total bigint [not null, default: 0]
+  net_total bigint [note: 'STORED generated column: subtotal - discount_total.']
+  purchased_at timestamp(3) [not null]
+  pricing_version int [not null, default: 1]
+  completed_at timestamp(3)
+  refunded_total bigint [not null, default: 0]
+  qualifying_total bigint
+  points_earned int
+
+  indexes {
+    (source_kind, source_id) [pk]
+    (user_id, purchased_at) [name: 'user_id']
+    (user_id, completed_at) [name: 'user_id_2']
+  }
+
+  checks {
+    `discount_total between 0 and subtotal` [name: 'sales_chk_1']
+    `refunded_total between 0 and net_total` [name: 'sales_chk_2']
+    `qualifying_total between 0 and (net_total - refunded_total)` [name: 'sales_chk_3']
+  }
+
+  Note: 'One sale per single purchase or checkout; source_id points to purchases.id or checkouts.id by source_kind.'
+}
+
+Table promotions {
+  id char(36) [pk, not null]
+  version int [not null, default: 1]
+  state "enum('DRAFT','PUBLISHED','PAUSED')" [default: 'DRAFT']
+  config json [not null]
+  code varchar(40) [unique]
+  created_at timestamp(3) [default: `CURRENT_TIMESTAMP(3)`]
+
+  Note: 'Campaign definition.'
+}
+
+Table promotion_uses {
+  promotion_id char(36) [not null]
+  user_id varchar(64) [not null]
+  source_kind varchar(10) [not null]
+  source_id char(36) [not null]
+  snapshot json [not null]
+
+  indexes {
+    (source_kind, source_id) [pk]
+    (promotion_id, user_id) [name: 'promotion_id']
+  }
+
+  Note: 'Promotion applied to a sale.'
+}
+
+Table coupon_runs {
+  id char(36) [pk, not null]
+  promotion_id char(36) [not null]
+  cutoff datetime(3) [not null]
+  status "enum('PENDING','COMPLETED','FAILED','SKIPPED')" [not null, default: 'PENDING']
+  issued int [default: 0]
+  attempts int [default: 0]
+  reason varchar(80)
+
+  indexes {
+    (promotion_id, cutoff) [unique, name: 'promotion_id']
+  }
+
+  Note: 'One coupon hand-out round.'
+}
+
+Table coupon_recipients {
+  run_id char(36) [not null]
+  user_id varchar(64) [not null]
+  tier varchar(10) [not null]
+  quantity int [not null]
+
+  indexes {
+    (run_id, user_id) [pk]
+  }
+
+  Note: 'Who a run gives coupons to.'
+}
+
+Table coupon_grants {
+  id char(36) [pk, not null]
+  promotion_id char(36) [not null]
+  user_id varchar(64) [not null]
+  code varchar(40) [unique]
+  period_start date [not null]
+  tier varchar(10) [not null]
+  slot int [not null]
+  used_at timestamp(3)
+  expires_at timestamp(3)
+  run_id char(36)
+
+  indexes {
+    (promotion_id, user_id, period_start, slot) [unique, name: 'promotion_id']
+    (user_id, used_at) [name: 'user_id']
+    run_id [name: 'run_id']
+  }
+
+  Note: 'A coupon held by a user. No foreign keys.'
+}
+
+Table loyalty_accounts {
+  user_id varchar(64) [not null]
+  calendar_year int [not null]
+  year_net_spend "bigint unsigned" [default: 0]
+  points_balance bigint [note: 'STORED generated column: year_net_spend DIV 100.']
+
+  indexes {
+    (user_id, calendar_year) [pk]
+  }
+
+  Note: 'Yearly spend and points.'
+}
+
+Table membership_periods {
+  user_id varchar(64) [not null]
+  period_start date [not null]
+  tier "enum('BRONZE','SILVER','GOLD')" [not null]
+  qualifying_spend bigint
+  qualifying_orders int
+  qualifying_year_points bigint
+
+  indexes {
+    (user_id, period_start) [pk]
+  }
+
+  Note: 'Tier of a user for one period.'
+}
+
+Table membership_policies {
+  effective_from date [pk, not null]
+  levels json [not null]
+  published_by varchar(64) [not null]
+
+  Note: 'Published tier rules.'
+}
+
+Table membership_qualifications {
+  source_kind varchar(10) [not null]
+  source_id char(36) [not null]
+  user_id varchar(64) [not null]
+  completed_at timestamp(3) [not null]
+  qualifying_total bigint [not null]
+  earned_points int [not null]
+  balance_after bigint [not null]
+
+  indexes {
+    (source_kind, source_id) [pk]
+    (user_id, completed_at) [name: 'user_id']
+  }
+
+  Note: 'Sales that counted toward membership.'
+}
+
+Table purchase_receipts {
+  purchase_id char(36) [pk, not null]
+  state "enum('LEGACY_CLOSED','AWAITING_CONFIRMATION','UNDER_REVIEW','ACCEPTED','AUTO_ACCEPTED','RESOLVED')" [not null]
+  confirm_by timestamp(3)
+  resolved_at timestamp(3)
+  eligible_amount bigint
+  version int [not null, default: 1]
+
+  indexes {
+    (state, confirm_by) [name: 'state']
+  }
+
+  Note: 'Receipt confirmation of a purchase.'
+}
+
+Table claims {
+  claim_id char(36) [pk, not null]
+  purchase_id char(36) [not null, unique]
+  user_id varchar(64) [not null]
+  reason_code varchar(48) [not null]
+  description varchar(1000) [not null]
+  requested_qty int [not null]
+  status "enum('OPEN','IN_REVIEW','NEEDS_INFO','RESOLVED')" [default: 'OPEN']
+  reviewer_id varchar(64)
+  decision "enum('FULL_REFUND','PARTIAL_REFUND','DENIED')"
+  customer_reason varchar(1000)
+  refund_amount int
+  returned_qty int
+  missing_qty int
+  restock_qty int
+  return_status varchar(20)
+  version int [not null, default: 1]
+  created_at timestamp(3) [default: `CURRENT_TIMESTAMP(3)`]
+  resolved_at timestamp(3)
+
+  indexes {
+    (user_id, created_at) [name: 'user_id']
+    (status, created_at) [name: 'status']
+  }
+
+  Note: 'One claim per purchase.'
+}
+
+Table claim_events {
+  id bigint [pk, increment, not null]
+  claim_id char(36)
+  actor varchar(64)
+  message varchar(1000)
+  created_at timestamp(3) [default: `CURRENT_TIMESTAMP(3)`]
+
+  indexes {
+    claim_id [name: 'claim_id']
+  }
+
+  Note: 'Claim timeline.'
+}
+
+Table outbox_events {
+  event_id char(36) [pk, not null]
+  type varchar(64) [not null]
+  user_id varchar(64) [not null]
+  reference_id char(36) [not null]
+  payload_json json [not null]
+  occurred_at timestamp(3) [not null]
+  created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  published_at timestamp(3)
+
+  indexes {
+    (published_at, created_at) [name: 'idx_outbox_unpublished']
+    (reference_id, occurred_at) [name: 'idx_outbox_reference']
+  }
+
+  Note: 'Events written in the business transaction, relayed to RabbitMQ.'
+}
+
+Table processed_events {
+  event_id char(36) [pk, not null]
+  processed_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+
+  Note: 'Consumer deduplication.'
+}
+
+Table notifications {
+  id char(36) [pk, not null]
+  user_id varchar(64) [not null]
+  event_id char(36) [not null]
+  type varchar(64) [not null]
+  reference_id char(36) [not null]
+  title varchar(120) [not null]
+  body varchar(255) [not null]
+  read_at timestamp(3)
+  created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  group_key char(36)
+
+  indexes {
+    (user_id, created_at) [name: 'idx_notifications_user']
+    event_id [name: 'idx_notifications_event']
+    (user_id, type, group_key) [name: 'idx_notifications_group']
+  }
+
+  Note: 'Inbox shown by the bell.'
+}
+
+Table notification_attempts {
+  id bigint [pk, increment, not null]
+  event_id char(36) [not null]
+  attempt_no int [not null]
+  outcome "enum('ACCEPTED','TIMEOUT','REJECTED','RATE_LIMITED','UNAVAILABLE','EXPIRED','COALESCED','POISON')" [not null]
+  created_at timestamp(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+
+  indexes {
+    (event_id, created_at) [name: 'idx_attempts_event']
+  }
+
+  Note: 'Each provider delivery attempt.'
 }
 
 Ref fk_listings_pokemon: pokemon_reference.source_id - listings.pokemon_source_id
@@ -185,3 +608,15 @@ Ref fk_checkout_user: users.user_id < checkouts.user_id
 Ref fk_purchase_checkout: checkouts.id < purchases.checkout_id
 Ref fk_shipment_purchase: purchases.id - shipments.purchase_id [delete: cascade]
 Ref fk_top_up_user: users.user_id < top_ups.user_id
+Ref admin_roles_ibfk_1: users.user_id - admin_roles.user_id [delete: cascade]
+Ref fk_auth_sessions_user: users.user_id < auth_sessions.user_id [delete: cascade]
+Ref fk_auth_refresh_session: auth_sessions.session_id < auth_refresh_tokens.session_id [delete: cascade]
+Ref fk_payment_methods_user: users.user_id < payment_methods.user_id
+Ref wallet_entries_ibfk_1: user_wallet.user_id < wallet_entries.user_id
+Ref wallet_refunds_ibfk_1: wallet_entries.entry_id - wallet_refunds.wallet_entry_id
+Ref sales_ibfk_1: users.user_id < sales.user_id
+Ref coupon_runs_ibfk_1: promotions.id < coupon_runs.promotion_id [delete: cascade]
+Ref coupon_recipients_ibfk_1: coupon_runs.id < coupon_recipients.run_id [delete: cascade]
+Ref purchase_receipts_ibfk_1: purchases.id - purchase_receipts.purchase_id [delete: cascade]
+Ref claims_ibfk_1: purchase_receipts.purchase_id - claims.purchase_id [delete: cascade]
+Ref claim_events_ibfk_1: claims.claim_id < claim_events.claim_id [delete: cascade]

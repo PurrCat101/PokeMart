@@ -6,7 +6,7 @@ COMPOSE ?= docker compose
 # Call npm.cmd, not `npm`: GNU make (msys) finds the extensionless `npm` bash script first, and its shebang
 # launches WSL bash ("execvpe(/bin/bash) failed"). npm.cmd is the real Windows launcher.
 NPM ?= npm.cmd
-.PHONY: report allure test-payment test-network
+.PHONY: report allure test-payment test-network test-shipping
 
 
 help: ## Show available local-lab commands (db-reset deletes local data)
@@ -16,17 +16,18 @@ help: ## Show available local-lab commands (db-reset deletes local data)
 install: ## Install pinned Node.js dependencies from package-lock.json
 	$(NPM) ci
 
-build: ## Compile the BFF and PokéMart API TypeScript projects
+build: ## Compile every backend TypeScript service (not the web app)
 	$(NPM) run build
 
-lint: ## Lint the web app (ESLint) and type-check every service
+lint: ## Type-check everything and run ESLint on services, tests and the web app (same as CI)
+	$(NPM) run typecheck
+	$(NPM) run lint:services
 	$(NPM) run lint:web
-	$(NPM) run build
 
 # Images are built with `docker build` before compose starts them, so `up` only starts containers.
 # Tags match what compose expects. Docker Compose names a built image <project>-<service>:latest (project = pokemart).
-# For podman-compose use IMAGE_PREFIX=localhost/pokemart_ instead.
-IMAGE_PREFIX ?= pokemart-
+# The project is COMPOSE_PROJECT_NAME when set (use that, not `-p`, so the image names follow).
+IMAGE_PREFIX ?= $(or $(COMPOSE_PROJECT_NAME),pokemart)-
 
 build-images: ## Build every service image with docker
 	docker build -t $(IMAGE_PREFIX)liquibase:latest database/liquibase
@@ -43,7 +44,7 @@ WAIT_READY = for i in $$(seq 1 60); do $(COMPOSE) exec -T bff curl -sf http://lo
 
 # `up -d` keeps a running container even when its image was just rebuilt, so a code change (for example
 # queries that match a new schema) would not take effect. Recreate the services built from this repo's code.
-APP_SERVICES = pokemart-api shipping-worker bff notification-service notification-provider-mock
+APP_SERVICES = pokemart-api shipping-worker bff payment-mock kyc-api shipping-mock notification-service notification-provider-mock
 
 up: build-images ## Build images, start the core stack and wait for it to become ready
 	$(COMPOSE) up -d --remove-orphans
@@ -139,6 +140,12 @@ test-kyc: ## KYC levels, review status and verification form (one account per te
 
 test-items: ## Item order history and item inventory (API and web UI)
 	$(NPM) run test:items
+
+# The real worker sweeps the same table as the workers the tests create, so it is stopped for the run and started
+# again whatever the result.
+test-shipping: ## Shipment tests with shipping-worker stopped, then started again
+	$(COMPOSE) stop shipping-worker
+	@$(NPM) run test:shipping; status=$$?; $(COMPOSE) start shipping-worker; exit $$status
 
 test-notifications: ## Notification lab (RabbitMQ outbox, inbox, provider mock): API and web UI, hardened mode
 	$(NPM) run test:notifications

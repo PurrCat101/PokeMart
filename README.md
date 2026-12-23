@@ -55,6 +55,34 @@ flowchart LR
 
 เปิดดูข้อความในกระดิ่งที่ `http://localhost:4003` หลังซื้อของ และดูจำนวนที่ provider รับจริงที่ `http://localhost:4007/__test/stats`
 
+## โครงสร้างโค้ด
+
+```mermaid
+flowchart LR
+  subgraph Web["apps/web"]
+    Wallet["app/wallet: TopUp แยกเป็นขั้น<br/>useTopUpSubmission ส่งเงิน<br/>useTopUpRecovery ติดตามสถานะ"]
+    Claims["components/claims<br/>components/Resource"]
+    Lib["lib: purchase-attempts, safe-storage, payment-outcome"]
+  end
+  subgraph BFF["apps/bff"]
+    Contracts["contracts/: validation และ mapper แยกตามกลุ่ม API"]
+  end
+  subgraph API["apps/pokemart-api"]
+    Routes["*-routes"] --> Service["purchase-service<br/>คุม transaction"] --> Repo["purchase-repository<br/>SQL"]
+    Auth["auth/: routes, session, password, token"]
+    Infra["db (pool), logger, http-support"]
+  end
+  Web --> BFF --> API
+```
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `apps/pokemart-api/src/purchase-service.ts` | กติกาการซื้อและขอบเขต transaction รับ `pool` จากภายนอก จึงทดสอบด้วยตัวจำลองได้ |
+| `apps/pokemart-api/src/purchase-repository.ts` | SQL ของการซื้อ ทุกฟังก์ชันรับ connection ที่จะใช้ |
+| `apps/pokemart-api/src/auth/` | `routes`, `session` (SQL และ refresh rotation), `password`, `token` |
+| `apps/pokemart-api/src/db.ts`, `logger.ts`, `http-support.ts` | pool, log และ helper ของ HTTP แยกจากกัน |
+| `apps/bff/src/contracts.ts` | re-export จาก `contracts/` |
+
 ## เริ่มต้นใช้งาน
 
 **ต้องมี:** Node.js 22, Docker Desktop (มี `docker compose`) และ GNU Make
@@ -79,7 +107,7 @@ make ps
 curl http://localhost:4001/ready
 ```
 
-> Image ใช้โค้ดที่ compile แล้ว (`dist`) จึงต้องรัน `npm run build` ก่อน `make up` ทุกครั้งที่แก้ BFF/API และ `make up` ไม่สร้าง container ที่รันอยู่ใหม่ ให้ใช้ `docker compose up -d --force-recreate --no-deps <service>`
+> `make up` build image จากซอร์สปัจจุบันและสร้าง container ของ service ที่มาจาก repo นี้ใหม่ จึงรันซ้ำหลังแก้โค้ดได้เลย
 
 > ค่าใน `.env.example` ใช้ใน local เท่านั้น ห้ามใช้กับ shared/production หรือ commit `.env`
 
@@ -90,7 +118,7 @@ curl http://localhost:4001/ready
 | ลำดับ | คำสั่ง | รายละเอียด | การรันซ้ำ |
 |---|---|---|---|
 | 1 | เปิด Docker Desktop | ให้ Docker engine ทำงาน | ไม่จำเป็นหากเปิดอยู่แล้ว |
-| 2 | `npm ci` และ `npm run build` | ติดตั้ง dependency และ compile `dist` ที่ใช้ใน image | ต้องรันใหม่หลังแก้โค้ด BFF หรือ API |
+| 2 | `npm ci` และ `npm run build` | ติดตั้ง dependency และตรวจว่าโค้ด backend compile ผ่าน | รันใหม่เมื่อ dependency เปลี่ยน |
 | 3 | `make up` | build image, เปิด core stack, รัน Liquibase (schema และ seed), รอจน `/ready` ตอบ `ok` | รันซ้ำได้กับ stack ที่เปิดอยู่ |
 | 4 | `make observe` | เพิ่ม Grafana, Loki และ Prometheus ที่ `localhost:4300` | ไม่บังคับ ต้องทำก่อน `make test-observability` |
 | 5 | `npm test` หรือ suite ที่ต้องการ | รัน test บน stack ที่เปิดอยู่ | รันซ้ำได้โดยไม่ต้อง down และ up ระหว่างรอบ |
@@ -98,6 +126,35 @@ curl http://localhost:4001/ready
 
 - หากต้องการ reset ข้อมูลทั้งหมด ให้ใช้ `make fresh` (ลบ volume) แล้วเริ่มใหม่จากลำดับที่ 3
 - `make test-all` ไม่เทียบเท่ากับ `npm test` เพราะดำเนินการ lint, build image, `make up`, `npm test` และ `make down` ในรอบเดียว การรันซ้ำจึงเป็นการเปิดและปิด stack ทุกรอบ หากต้องการรัน test ซ้ำหลายรอบ ให้ใช้ลำดับที่ 3 แล้วรัน `npm test` ตามลำดับที่ 5
+
+### แยก Compose project สำหรับทดสอบ
+
+บางเคสรีเซ็ตข้อมูลหรือหยุด RabbitMQ และ worker ถ้าไม่ต้องการให้กระทบ stack ที่ใช้อยู่ ให้เปิดอีกชุดด้วยชื่อ project และพอร์ตใหม่ ตัวอย่าง PowerShell:
+
+```powershell
+$env:COMPOSE_PROJECT_NAME='pmtest'
+$env:MYSQL_HOST_PORT='14306'; $env:POKEMART_API_HOST_PORT='14000'; $env:BFF_HOST_PORT='14001'
+$env:SHIPPING_MOCK_HOST_PORT='14002'; $env:PAYMENT_MOCK_HOST_PORT='14004'; $env:KYC_API_HOST_PORT='14005'
+$env:NOTIFICATION_SERVICE_HOST_PORT='14006'; $env:NOTIFICATION_PROVIDER_HOST_PORT='14007'
+$env:WIREMOCK_HOST_PORT='18080'; $env:API_REFERENCE_HOST_PORT='18081'; $env:GRAFANA_HOST_PORT='14300'
+$env:RABBITMQ_HOST_PORT='25672'; $env:RABBITMQ_MANAGEMENT_HOST_PORT='25673'
+# เว็บอยู่พอร์ต 14003 จึงต้องอนุญาต origin นี้ที่ BFF
+$env:AUTH_ALLOWED_ORIGINS='http://localhost:14003,http://localhost:14001'
+make up
+
+# ให้ชุดทดสอบและเว็บชี้ไปที่พอร์ตใหม่
+$env:MYSQL_PORT='14306'; $env:BFF_BASE_URL='http://localhost:14001'; $env:POKEMART_API_BASE_URL='http://localhost:14000'
+$env:SHIPPING_MOCK_BASE_URL='http://localhost:14002'; $env:PAYMENT_MOCK_BASE_URL='http://localhost:14004'
+$env:KYC_BASE_URL='http://localhost:14005'; $env:NOTIFICATION_SERVICE_BASE_URL='http://localhost:14006'
+$env:NOTIFICATION_PROVIDER_BASE_URL='http://localhost:14007'; $env:WIREMOCK_BASE_URL='http://localhost:18080'
+$env:RABBITMQ_MANAGEMENT_BASE_URL='http://localhost:25673'; $env:GRAFANA_BASE_URL='http://localhost:14300'
+$env:NEXT_PUBLIC_BFF_URL='http://localhost:14001'; $env:BFF_INTERNAL_URL='http://localhost:14001'
+$env:WEB_BASE_URL='http://localhost:14003'
+npm run build:web
+npx --workspace=@pokemart/web next start -p 14003   # เปิดค้างไว้ใน terminal แยก
+```
+
+รัน shipping ด้วย `make test-shipping` ซึ่งหยุดและเปิด worker ของชุดนั้นให้ เลิกใช้แล้วลบทั้งชุดด้วย `docker compose down -v` ใน terminal ที่ยังตั้ง `COMPOSE_PROJECT_NAME='pmtest'` อยู่
 
 ### เว็บแอป
 
@@ -138,7 +195,7 @@ $login = Invoke-RestMethod -Method Post http://localhost:4001/api/auth/login -Co
 Invoke-RestMethod http://localhost:4001/api/wallet -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
-Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `Authorization: Bearer <accessToken>` สำหรับ wallet, orders และการซื้อ (catalog อ่านได้โดยไม่ต้อง login) ไม่มี signup/reset password
+Login คืน JWT อายุ 15 นาที และ refresh cookie (ดู [specs/14-auth-sessions.md](specs/14-auth-sessions.md)) ส่งเป็น `Authorization: Bearer <accessToken>` สำหรับ wallet, orders และการซื้อ (catalog อ่านได้โดยไม่ต้อง login) ไม่มี signup/reset password
 
 ## รันทดสอบ
 
@@ -151,7 +208,7 @@ Login คืน JWT อายุ 1 ชั่วโมง ส่งเป็น `
 | `npm run test:pokeapi` | Internal API แยกตาม endpoint | stack |
 | `npm run test:purchase-retry` | UI: retry ด้วย `checkoutId` เดิมและ replay (stub ที่ `/api/checkouts`) | stack |
 | `npm run test:e2e` | User journeys ผ่าน BFF ถึง MySQL | stack |
-| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle, shipment ต่อ line ของ checkout (ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ตัวจริงกวาดตารางเดียวกับ worker ในเทสและทำให้บางเคสแกว่ง) | stack |
+| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle, shipment ต่อ line ของ checkout (ใช้ `make test-shipping` ซึ่งหยุด `shipping-worker` ระหว่างรันแล้วเปิดคืนให้ เพราะ worker ตัวจริงกวาดตารางเดียวกับ worker ในเทสและทำให้บางเคสแกว่ง) | stack |
 | `npm run test:kyc` | KYC levels, สถานะตรวจสอบ และฟอร์มยืนยันตัวตน (API + UI) | stack |
 | `npm run test:items` | ประวัติคำสั่งซื้อ item, shipment ของ item และหน้า Orders (API + UI) | stack |
 | `npm run test:ui` | Web UI: login, purchase flow, ซื้อตะกร้าหลายรายการแบบ atomic, shipping resilience | stack |
@@ -200,12 +257,13 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make db-migrate` / `make db-status` | รัน / ดู Liquibase changeset ที่ค้างอยู่ |
 | `make fresh` | **ลบข้อมูล local ทั้งหมด** แล้วเริ่มใหม่ |
 | `make db-reset` | **ลบฐานข้อมูล** แล้วสร้างใหม่ด้วย Liquibase |
+| `make test-shipping` | รันชุด shipping โดยหยุด `shipping-worker` ระหว่างรัน แล้วเปิดคืนแม้เทสไม่ผ่าน |
 | `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
 | `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมจากการซื้อและการรัน test) |
 | `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
 | `make help` | แสดงทุก target |
 
-GitHub Actions (`.github/workflows/ci.yml`) รันให้อัตโนมัติทุก PR เฉพาะส่วนที่ไม่ต้องใช้ฐานข้อมูล: typecheck ทุก service และ tests, lint ของ web และ `test:mocked` (WireMock) ส่วน `api`, `pokeapi`, `e2e`, `ui`, `shipping`, `kyc` ต้องใช้ stack จึงยังรันด้วยมือ (`make up` แล้วตามด้วยคำสั่งด้านบน)
+GitHub Actions (`.github/workflows/ci.yml`) รันทุก PR: typecheck, lint, unit test, ตรวจ formatting ของไฟล์ที่เปลี่ยน, `test:mocked`, ชุดที่ใช้ stack จริง, Observability, session 31 นาที และการสร้าง/อัปเกรดฐานข้อมูล สรุปของแต่ละรอบ Playwright แยกจำนวน failed และ skipped ไว้ในหน้า job summary
 
 `make fresh` และ `make db-reset` ห้ามใช้กับ SIT/shared/production ห้ามใช้ `docker compose down` เปล่าๆ เพราะไม่หยุด service ของ profile `observability` ถ้าเห็น `ssh: handshake failed: EOF` ตอน `make down` ให้รันซ้ำ
 
@@ -247,6 +305,12 @@ SQL อยู่ใน `database/schema/`, `database/seed/` และ `database/
 
 DBML สำหรับ dbdiagram.io: [database/schema/pokemart.dbml](database/schema/pokemart.dbml)
 
+### อัปเกรดฐานเดิมผ่าน changeset 008
+
+ฐานที่ผ่าน `008-card-fingerprint` แล้วรัน `make db-migrate` ได้เลย ฐานที่เก่ากว่านั้นต้องรัน changelog เดิมให้ถึง 008 ก่อน โดยใช้ revision `531b44c` ใน worktree แยก ดูขั้นตอนและข้อควรระวังใน [database/README.md](database/README.md#baseline-v2) ให้ backup ก่อนทุกครั้ง
+
+ตรวจเส้นทางสร้างฐานใหม่และอัปเกรดซ้ำได้ด้วย `bash scripts/verify-migrations.sh` สคริปต์ใช้ Compose project `pokemart-migration-check` ของตัวเอง และลบ volume ของ project นั้นเท่านั้น
+
 ## ปรับสถานะ shipment ตอนพัฒนา
 
 เปลี่ยน delivery status ของ order (Pokémon หรือ item) ทันที โดยไม่ต้องรอ worker sync (ทุก 15 วินาที) ใช้ได้เฉพาะ local:
@@ -273,3 +337,20 @@ npm run update-shipment-status -- <purchaseId> <status>
 - Database: [database/README.md](database/README.md)
 
 ที่มาข้อมูล: [PokeAPI](https://pokeapi.co/) ตรวจสอบ license/attribution ก่อนนำ snapshot ไปเผยแพร่ต่อ
+
+## Local quality checks
+
+Run `make lint` (the same type checks and ESLint runs as CI) and `npm run test:unit` without the Docker stack.
+Run `npm run build` for all services and `npm run build:web` for Next.js.
+Use `npx prettier --write <path>` for individual files. The root format command rewrites all TypeScript sources.
+
+### Checkout and payment upgrade
+
+Use [baseline v2 or upgrade through change 008](database/README.md#baseline-v2) before starting the API. Deploy payment-mock with the API.
+Existing cards from the in-memory mock need to be saved once more. Keep the mock's optional
+`MOCK_CARD_KEY` stable across restarts. Only test cards are supported. Payment history in the mock remains in memory.
+
+A pending checkout is stored in local storage by account and bag. Reopen the same bag and select
+**Check and retry original order** to look up the order before sending its original quote and coupon again.
+Clearing browser storage loses this reference. Check My orders before placing another order.
+The pokeapi and UI projects cover concurrent requests and reload recovery with the running stack.

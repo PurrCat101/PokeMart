@@ -39,7 +39,10 @@ async function createUser(): Promise<{ userId: string; email: string }> {
   const userId = `auth-rf-${suffix}`;
   const email = `auth-rf-${suffix}@example.test`;
   // password_hash NULL: pokemart-api verifies against the demo password for these accounts.
-  await db.query('INSERT INTO users (user_id, email, display_name, password_hash, is_active) VALUES (?, ?, ?, NULL, TRUE)', [userId, email, 'Session Test Trainer']);
+  await db.query(
+    'INSERT INTO users (user_id, email, display_name, password_hash, is_active) VALUES (?, ?, ?, NULL, TRUE)',
+    [userId, email, 'Session Test Trainer'],
+  );
   createdUsers.push(userId);
   return { userId, email };
 }
@@ -51,7 +54,10 @@ function sessionIdOf(accessToken: string): string {
 }
 
 function setCookies(response: APIResponse): string[] {
-  return response.headersArray().filter((header) => header.name.toLowerCase() === 'set-cookie').map((header) => header.value);
+  return response
+    .headersArray()
+    .filter((header) => header.name.toLowerCase() === 'set-cookie')
+    .map((header) => header.value);
 }
 
 function refreshCookieValue(setCookie: string[]): string | undefined {
@@ -66,13 +72,27 @@ async function contextWithRefreshCookie(playwright: PlaywrightRequest, value: st
   return playwright.request.newContext({
     baseURL: testConfig.bffBaseUrl,
     storageState: {
-      cookies: [{ name: REFRESH_COOKIE, value, domain: 'localhost', path: '/api/auth', expires: -1, httpOnly: true, secure: false, sameSite: 'Strict' }],
+      cookies: [
+        {
+          name: REFRESH_COOKIE,
+          value,
+          domain: 'localhost',
+          path: '/api/auth',
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: 'Strict',
+        },
+      ],
       origins: [],
     },
   });
 }
 
-async function login(playwright: PlaywrightRequest, email: string): Promise<{ api: APIRequestContext; session: Session }> {
+async function login(
+  playwright: PlaywrightRequest,
+  email: string,
+): Promise<{ api: APIRequestContext; session: Session }> {
   const api = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl });
   const response = await api.post('/api/auth/login', { data: { email, password: PASSWORD } });
   expect(response.status()).toBe(200);
@@ -80,15 +100,15 @@ async function login(playwright: PlaywrightRequest, email: string): Promise<{ ap
   expect(body).not.toHaveProperty('refreshToken'); // the refresh token never reaches JavaScript
   return {
     api,
-    session: { accessToken: body.accessToken, sessionId: sessionIdOf(body.accessToken), refreshCookie: refreshCookieValue(setCookies(response)) },
+    session: {
+      accessToken: body.accessToken,
+      sessionId: sessionIdOf(body.accessToken),
+      refreshCookie: refreshCookieValue(setCookies(response)),
+    },
   };
 }
 
 /** Reads the refresh cookie the BFF stored in a context (the browser's view). */
-async function currentRefreshCookie(api: APIRequestContext): Promise<string | undefined> {
-  const state = await api.storageState();
-  return state.cookies.find((cookie) => cookie.name === REFRESH_COOKIE)?.value;
-}
 
 async function sessionRow(sessionId: string) {
   const [rows] = await db.query<any[]>(
@@ -98,11 +118,14 @@ async function sessionRow(sessionId: string) {
      FROM auth_sessions WHERE session_id = ?`,
     [sessionId],
   );
-  return rows[0] as { revokedAt: Date | null; reason: string | null; idleSecondsLeft: number; capSecondsLeft: number } | undefined;
+  return rows[0] as
+    { revokedAt: Date | null; reason: string | null; idleSecondsLeft: number; capSecondsLeft: number } | undefined;
 }
 
 test.describe('AUTH-RF: refresh, rotation and reuse', () => {
-  test('AUTH-RF-01 login sets an HttpOnly, SameSite=Strict refresh cookie scoped to /api/auth', async ({ playwright }) => {
+  test('AUTH-RF-01 login sets an HttpOnly, SameSite=Strict refresh cookie scoped to /api/auth', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const api = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl });
     try {
@@ -139,7 +162,9 @@ test.describe('AUTH-RF: refresh, rotation and reuse', () => {
     }
   });
 
-  test('AUTH-RF-03 reusing a rotated refresh token outside the grace window revokes the session', async ({ playwright }) => {
+  test('AUTH-RF-03 reusing a rotated refresh token outside the grace window revokes the session', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     const stale = await contextWithRefreshCookie(playwright, session.refreshCookie as string);
@@ -168,7 +193,9 @@ test.describe('AUTH-RF: refresh, rotation and reuse', () => {
     }
   });
 
-  test('AUTH-RF-03b reusing a rotated token inside the grace window (second tab) keeps the session and sets no cookie', async ({ playwright }) => {
+  test('AUTH-RF-03b reusing a rotated token inside the grace window (second tab) keeps the session and sets no cookie', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     const secondTab = await contextWithRefreshCookie(playwright, session.refreshCookie as string);
@@ -196,10 +223,16 @@ test.describe('AUTH-RF: refresh, rotation and reuse', () => {
     const stale = await contextWithRefreshCookie(playwright, session.refreshCookie as string);
     try {
       expect((await api.post('/api/auth/refresh', { data: {} })).status()).toBe(200);
-      await db.query('UPDATE auth_refresh_tokens SET used_at = UTC_TIMESTAMP(3) - INTERVAL 60 SECOND WHERE session_id = ? AND used_at IS NOT NULL', [session.sessionId]);
+      await db.query(
+        'UPDATE auth_refresh_tokens SET used_at = UTC_TIMESTAMP(3) - INTERVAL 60 SECOND WHERE session_id = ? AND used_at IS NOT NULL',
+        [session.sessionId],
+      );
       expect((await stale.post('/api/auth/refresh', { data: {} })).status()).toBe(401);
 
-      const me = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${session.accessToken}` } });
+      const me = await playwright.request.newContext({
+        baseURL: testConfig.bffBaseUrl,
+        extraHTTPHeaders: { Authorization: `Bearer ${session.accessToken}` },
+      });
       try {
         const response = await me.get('/api/auth/me');
         expect(response.status()).toBe(401);
@@ -228,13 +261,18 @@ test.describe('AUTH-RF: refresh, rotation and reuse', () => {
     }
   });
 
-  test('AUTH-RF-11 two concurrent refreshes with the same token: both succeed, only one rotates the cookie', async ({ playwright }) => {
+  test('AUTH-RF-11 two concurrent refreshes with the same token: both succeed, only one rotates the cookie', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     const tabA = await contextWithRefreshCookie(playwright, session.refreshCookie as string);
     const tabB = await contextWithRefreshCookie(playwright, session.refreshCookie as string);
     try {
-      const [a, b] = await Promise.all([tabA.post('/api/auth/refresh', { data: {} }), tabB.post('/api/auth/refresh', { data: {} })]);
+      const [a, b] = await Promise.all([
+        tabA.post('/api/auth/refresh', { data: {} }),
+        tabB.post('/api/auth/refresh', { data: {} }),
+      ]);
       expect(a.status()).toBe(200);
       expect(b.status()).toBe(200);
       expect(setCookies(a).length + setCookies(b).length).toBe(1);
@@ -288,13 +326,19 @@ test.describe('AUTH-RF: logout', () => {
     const first = await login(playwright, user.email);
     const second = await login(playwright, user.email);
     // logout-all is an internal PokéMart API endpoint (spec 4.5); the BFF does not expose it.
-    const internal = await playwright.request.newContext({ baseURL: testConfig.pokemartApiBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${first.session.accessToken}` } });
+    const internal = await playwright.request.newContext({
+      baseURL: testConfig.pokemartApiBaseUrl,
+      extraHTTPHeaders: { Authorization: `Bearer ${first.session.accessToken}` },
+    });
     try {
       const response = await internal.post('/pokemart/v1/auth/logout-all');
       expect(response.status()).toBe(204);
 
       for (const session of [first.session, second.session]) {
-        const me = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${session.accessToken}` } });
+        const me = await playwright.request.newContext({
+          baseURL: testConfig.bffBaseUrl,
+          extraHTTPHeaders: { Authorization: `Bearer ${session.accessToken}` },
+        });
         try {
           expect((await me.get('/api/auth/me')).status()).toBe(401);
         } finally {
@@ -315,7 +359,10 @@ test.describe('AUTH-RF: session limits', () => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     try {
-      await db.query('UPDATE auth_sessions SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE session_id = ?', [session.sessionId]);
+      await db.query(
+        'UPDATE auth_sessions SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE session_id = ?',
+        [session.sessionId],
+      );
       const response = await api.post('/api/auth/refresh', { data: {} });
       expect(response.status()).toBe(401);
       expect((await response.json()).error.code).toBe('INVALID_REFRESH_TOKEN');
@@ -329,7 +376,10 @@ test.describe('AUTH-RF: session limits', () => {
     const { api, session } = await login(playwright, user.email);
     try {
       // The hard cap is still in the future; only the idle timeout has passed.
-      await db.query('UPDATE auth_sessions SET idle_expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE session_id = ?', [session.sessionId]);
+      await db.query(
+        'UPDATE auth_sessions SET idle_expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE session_id = ?',
+        [session.sessionId],
+      );
       const response = await api.post('/api/auth/refresh', { data: {} });
       expect(response.status()).toBe(401);
       expect((await response.json()).error.code).toBe('INVALID_REFRESH_TOKEN');
@@ -338,12 +388,17 @@ test.describe('AUTH-RF: session limits', () => {
     }
   });
 
-  test('AUTH-RF-07c a successful refresh slides the idle timeout forward but never moves the hard cap', async ({ playwright }) => {
+  test('AUTH-RF-07c a successful refresh slides the idle timeout forward but never moves the hard cap', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     try {
       // Put the idle deadline 5 minutes ahead, so a refresh that restores 30 minutes is clearly visible.
-      await db.query('UPDATE auth_sessions SET idle_expires_at = UTC_TIMESTAMP(3) + INTERVAL 5 MINUTE WHERE session_id = ?', [session.sessionId]);
+      await db.query(
+        'UPDATE auth_sessions SET idle_expires_at = UTC_TIMESTAMP(3) + INTERVAL 5 MINUTE WHERE session_id = ?',
+        [session.sessionId],
+      );
       const before = await sessionRow(session.sessionId);
       expect(before?.idleSecondsLeft).toBeLessThanOrEqual(5 * 60);
 
@@ -371,7 +426,9 @@ test.describe('AUTH-RF: session limits', () => {
     }
   });
 
-  test('AUTH-RF-07f real idle timeout after 31 minutes without activity (opt-in: SLOW_AUTH_TESTS=1)', async ({ playwright }) => {
+  test('AUTH-RF-07f real idle timeout after 31 minutes without activity (opt-in: SLOW_AUTH_TESTS=1)', async ({
+    playwright,
+  }) => {
     test.skip(process.env.SLOW_AUTH_TESTS !== '1', 'Waits 31 real minutes; set SLOW_AUTH_TESTS=1 to run.');
     test.setTimeout(35 * 60 * 1000);
     const user = await createUser();
@@ -395,15 +452,24 @@ function signedToken(claims: Record<string, unknown>): string {
 }
 
 test.describe('AUTH-RF: access token edge cases', () => {
-  test('AUTH-RF-07d an expired access token is refused, and the refresh cookie renews it for the same session', async ({ playwright }) => {
+  test('AUTH-RF-07d an expired access token is refused, and the refresh cookie renews it for the same session', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const { api, session } = await login(playwright, user.email);
     const now = Math.floor(Date.now() / 1000);
     const expired = signedToken({
-      iss: 'pokemart-api', aud: 'pokemart-bff', sub: user.userId, sid: session.sessionId,
-      iat: now - 1000, exp: now - 100,
+      iss: 'pokemart-api',
+      aud: 'pokemart-bff',
+      sub: user.userId,
+      sid: session.sessionId,
+      iat: now - 1000,
+      exp: now - 100,
     });
-    const bearer = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${expired}` } });
+    const bearer = await playwright.request.newContext({
+      baseURL: testConfig.bffBaseUrl,
+      extraHTTPHeaders: { Authorization: `Bearer ${expired}` },
+    });
     try {
       expect((await bearer.get('/api/auth/me')).status()).toBe(401);
 
@@ -413,7 +479,10 @@ test.describe('AUTH-RF: access token edge cases', () => {
       const renewed = ((await refresh.json()) as { accessToken: string }).accessToken;
       expect(sessionIdOf(renewed)).toBe(session.sessionId);
 
-      const retry = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${renewed}` } });
+      const retry = await playwright.request.newContext({
+        baseURL: testConfig.bffBaseUrl,
+        extraHTTPHeaders: { Authorization: `Bearer ${renewed}` },
+      });
       try {
         expect((await retry.get('/api/auth/me')).status()).toBe(200);
       } finally {
@@ -425,14 +494,22 @@ test.describe('AUTH-RF: access token edge cases', () => {
     }
   });
 
-  test('AUTH-RF-12 a validly signed token without a sid (issued before sessions existed) is refused', async ({ playwright }) => {
+  test('AUTH-RF-12 a validly signed token without a sid (issued before sessions existed) is refused', async ({
+    playwright,
+  }) => {
     const user = await createUser();
     const now = Math.floor(Date.now() / 1000);
     const legacy = signedToken({
-      iss: 'pokemart-api', aud: 'pokemart-bff', sub: user.userId,
-      iat: now, exp: now + 900,
+      iss: 'pokemart-api',
+      aud: 'pokemart-bff',
+      sub: user.userId,
+      iat: now,
+      exp: now + 900,
     });
-    const bearer = await playwright.request.newContext({ baseURL: testConfig.bffBaseUrl, extraHTTPHeaders: { Authorization: `Bearer ${legacy}` } });
+    const bearer = await playwright.request.newContext({
+      baseURL: testConfig.bffBaseUrl,
+      extraHTTPHeaders: { Authorization: `Bearer ${legacy}` },
+    });
     try {
       const response = await bearer.get('/api/auth/me');
       expect(response.status()).toBe(401);

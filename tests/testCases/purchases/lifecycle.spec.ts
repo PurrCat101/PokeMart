@@ -1,9 +1,11 @@
-import { RowDataPacket } from 'mysql2';
 import { expect, test } from '../../support/fixtures/apiFixtures';
 import { MySQLConnection } from '../../support/models/MySQL/MySQLConnection';
 import { restorePurchaseState, snapshotPurchaseState, PurchaseStateSnapshot } from '../../support/utils/purchaseState';
 
-test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and purchase detail atomically', async ({ bffRequest, testEnvironment }) => {
+test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and purchase detail atomically', async ({
+  bffRequest,
+  testEnvironment,
+}) => {
   const database = new MySQLConnection();
   const purchaseId = testEnvironment.purchaseId();
   let snapshot: PurchaseStateSnapshot | undefined;
@@ -23,9 +25,10 @@ test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and p
     const inventoryBefore = await inventoryBeforeResponse.json();
     const pokemon = catalogBefore.pokemon;
     const price = catalogBefore.listing.price;
-    const previousQuantity = inventoryBefore.items.find(
-      (item: { pokemon: { id: number }; quantity: number }) => item.pokemon.id === testEnvironment.pokemonId,
-    )?.quantity ?? 0;
+    const previousQuantity =
+      inventoryBefore.items.find(
+        (item: { pokemon: { id: number }; quantity: number }) => item.pokemon.id === testEnvironment.pokemonId,
+      )?.quantity ?? 0;
     expect(snapshot.stock).toBeGreaterThanOrEqual(1);
     expect(walletBefore.wallet.balance).toBeGreaterThanOrEqual(price);
 
@@ -46,13 +49,14 @@ test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and p
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
 
-    const [detailResponse, historyResponse, walletAfterResponse, inventoryAfterResponse, catalogAfterResponse] = await Promise.all([
-      bffRequest.get(`/api/purchases/${purchaseId}`),
-      bffRequest.get('/api/purchases?limit=100&offset=0'),
-      bffRequest.get('/api/wallet'),
-      bffRequest.get('/api/inventory'),
-      bffRequest.get(`/api/pokemon/${testEnvironment.pokemonId}`),
-    ]);
+    const [detailResponse, historyResponse, walletAfterResponse, inventoryAfterResponse, catalogAfterResponse] =
+      await Promise.all([
+        bffRequest.get(`/api/purchases/${purchaseId}`),
+        bffRequest.get('/api/purchases?limit=100&offset=0'),
+        bffRequest.get('/api/wallet'),
+        bffRequest.get('/api/inventory'),
+        bffRequest.get(`/api/pokemon/${testEnvironment.pokemonId}`),
+      ]);
     expect(detailResponse.status()).toBe(200);
     expect(historyResponse.status()).toBe(200);
     expect(walletAfterResponse.status()).toBe(200);
@@ -66,9 +70,9 @@ test('@e2e purchase lifecycle updates catalog, wallet, inventory, history, and p
     expect(history.totalCount).toBeGreaterThanOrEqual(1);
     expect((await walletAfterResponse.json()).wallet.balance).toBe(walletBefore.wallet.balance - price);
     const inventoryAfter = await inventoryAfterResponse.json();
-    expect(inventoryAfter.items.find(
-      (item: { pokemon: { id: number } }) => item.pokemon.id === testEnvironment.pokemonId,
-    )).toEqual({
+    expect(
+      inventoryAfter.items.find((item: { pokemon: { id: number } }) => item.pokemon.id === testEnvironment.pokemonId),
+    ).toEqual({
       pokemon: { id: testEnvironment.pokemonId, name: pokemon.name },
       quantity: previousQuantity + 1,
     });

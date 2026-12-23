@@ -32,7 +32,7 @@ Out of scope: registration, password reset, MFA, a user-facing "active devices" 
 
 ## 3. Data model
 
-Migration: `database/migrations/015_auth_sessions.sql`, registered as a new changeSet `004-notifications-payments-auth` in `database/liquibase/db.changelog-master.yaml` (same pattern as the other schema migrations). Liquibase is the source of truth for the lab schema. `database/migrations/*.sql` is applied only through the changelog. Add the new `idle_expires_at` column to both tables in the file, not as a later ALTER.
+The [v2 schema](../database/schema/001_create_shop_tables.sql) includes both session tables.
 
 ### `auth_sessions`
 

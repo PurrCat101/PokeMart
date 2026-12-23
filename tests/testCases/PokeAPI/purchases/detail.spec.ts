@@ -1,8 +1,11 @@
-import { expect, test } from '../../../support/fixtures/apiFixtures';
+import { test } from '../../../support/fixtures/apiFixtures';
 import { expectPublicError } from '../../../support/utils/expectPublicError';
 import { internalHeaders } from '../support';
 
-test('INT-PURCHASE-DETAIL-001 GET purchase detail distinguishes invalid and absent IDs', async ({ request, testEnvironment }) => {
+test('INT-PURCHASE-DETAIL-001 GET purchase detail distinguishes invalid and absent IDs', async ({
+  request,
+  testEnvironment,
+}) => {
   const requestId = 'tc-pokeapi-purchase-detail';
   const malformed = await request.get('/pokemart/v1/purchases/not-a-uuid', {
     headers: await internalHeaders(testEnvironment.userId, requestId),

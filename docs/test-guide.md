@@ -411,7 +411,7 @@
 
 **จุดประสงค์:** ตรวจการจัดส่งเมื่อ provider มีปัญหา ได้แก่ retry, timeout, lease ของ worker, การกู้คืน และการกระจายงาน
 
-**Project `shipping`** ต้องรัน `real-state-setup` ก่อน และตามที่เอกสาร README ระบุ ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ที่รันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง)
+**Project `shipping`** ต้องรัน `real-state-setup` ก่อน ใช้ `make test-shipping` ซึ่งหยุด container `shipping-worker` ระหว่างรันแล้วเปิดคืนให้แม้เทสไม่ผ่าน ถ้า worker ยังรันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง) ถ้ารันด้วย `npm run test:shipping` ต้องหยุดและเปิด worker เอง
 
 ไฟล์ `shipping/shipping.spec.ts` มีเทสที่ตั้งชื่อด้วยหมายเลข:
 
@@ -683,7 +683,7 @@ npm run test:report
 1. **Project `ui` ไม่ได้พึ่งพา `real-state-setup`** ค่าที่ได้จากการตรวจ `playwright.config.ts` ระบุว่า project `ui` ไม่มี `dependencies` ดังนั้นเทสในกลุ่มนี้ไม่ได้รับการรีเซ็ต baseline โดยอัตโนมัติ ผลที่ได้อาจขึ้นกับสถานะก่อนหน้า
 2. **NOI-011 ไม่อยู่ในสเปก** ไฟล์ `tests/testCases/notifications/api.spec.ts` มี NOI-011 แต่ spec 13 ระบุเฉพาะ NOI-001 ถึง NOI-010 ควรเพิ่มในสเปกหรือระบุว่าเป็นเทสนอกสเปก
 3. **ผลใน naive ของ notification lab ยังไม่ได้รันซ้ำ** ตัวเลขในหัวข้อ 11 มาจากวันที่ 2026-11-28
-4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
+4. **โหมด `naive` ของ notification lab ไม่ได้รันใน CI** เพราะออกแบบให้ไม่ผ่าน ต้องรันเองด้วย `make test-notifications-naive`
 5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจ flaky
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
 ---
@@ -734,3 +734,37 @@ npm run allure:open
 - เปิด `QA_ALLURE=1` แล้วรันแต่ละชุดที่ต้องการรวมในรอบเดียว สร้างรายงานก่อนรันชุดเดิมซ้ำ เพราะ Allure จะนับผลซ้ำในรอบเดียวเป็น retry หลังสร้างสำเร็จสคริปต์ล้าง `tests/allure-results` และเก็บประวัติใน `tests/allure-history`
 - ดูแนวโน้มใน Allure และตรวจ `tests/allure-report/mixed-results.json` สำหรับเคสที่เคยผ่านและล้มเหลวหรือเปลี่ยนผลเมื่อ retry รายชื่อนี้อาจรวมเคสที่เพิ่งแก้บั๊ก ควรตรวจสาเหตุก่อนสรุปว่าเทสไม่เสถียร
 - CI งาน integration เก็บประวัติแยกตาม branch หรือ PR ผ่าน GitHub Actions cache และเก็บ artifact `allure-integration` 14 วัน หาก cache หมดอายุ ประวัติจะเริ่มใหม่
+
+## 17. Unit, storage failure และ transaction
+
+### Unit (`npm run test:unit`)
+
+ไม่ต้องเปิด Docker
+
+| ไฟล์ | ตรวจอะไร |
+|---|---|
+| `tests/unit/purchase-service.test.ts` | เขียนบน connection ของ transaction เท่านั้น, rollback เมื่อขั้นท้ายล้ม, duplicate key, wallet พอดีศูนย์ |
+| `tests/unit/pricing-rules.test.ts` | ยอดขั้นต่ำ, การปัดเศษ, เพดานส่วนลด, โควตาคูปอง, ช่วงเวลา campaign, วันหมดอายุคูปอง |
+| `tests/unit/payment-state.test.ts` | top-up ที่จบแล้วไม่ถูกเติมซ้ำ, ผลไม่แน่ชัดไม่เติมเงิน, ข้อมูลจาก payment provider ผิดรูป, การตัดสินว่าต้องติดตาม ID เดิม |
+| `tests/unit/commerce.test.ts`, `migrations.test.ts`, `shipping-provider.test.ts` | คำสั่งซื้อที่ค้าง, กติกาคูปอง, changelog, shipping provider |
+
+### Browser storage เสียและข้อมูลเก่า (`npm run test:ui`)
+
+`tests/support/utils/browserFaults.ts` จำลอง storage เต็ม ถูกปิดกั้น และลบไม่ได้ request ที่เกี่ยวกับเงินถูก stub ใน browser
+
+| เคส | ตรวจอะไร |
+|---|---|
+| `UI-WALLET-STORAGE` | บันทึก ID ไม่ได้ต้องไม่ส่ง POST, ปิดและลองใหม่ได้, ลบ ID ไม่ได้ผลสำเร็จยังอยู่และมี POST เดียว |
+| `UI-WALLET-STALE` | account-info หรือรายการบัตรตอบ 503 มีคำเตือนและโหลดใหม่ได้, คำตอบของบัญชีเดิมไม่ทับบัญชีใหม่ |
+| `UI-RETRY-005` | คำสั่งซื้อที่ค้างพร้อมคูปองอยู่รอดหลัง reload และแยกตามบัญชี |
+| `UI-RETRY-006` | ข้อมูลที่บันทึกไว้เสียหาย ต้องให้ผู้ใช้ตรวจประวัติและกดล้างเองก่อน |
+| `UI-RETRY-007` | storage เต็มหรือถูกปิดกั้น ไม่ส่งคำสั่งซื้อ |
+
+### Transaction กับ MySQL จริง (`npm run test:e2e`)
+
+| เคส | ตรวจอะไร |
+|---|---|
+| `PUR-TX-001` | ส่ง checkout เดียวกัน 25 ครั้งพร้อมกัน (มากกว่า pool 10) หักเงินและ stock ครั้งเดียว |
+| `PUR-TX-002` | ทำให้การเขียนขั้นสุดท้ายล้ม แล้วเงิน stock และ inventory ต้องไม่เปลี่ยน |
+
+การแยก Compose project และพอร์ตสำหรับรันทั้งชุด ดู [README](../README.md#แยก-compose-project-สำหรับทดสอบ)
