@@ -6,7 +6,7 @@ COMPOSE ?= docker compose
 # Call npm.cmd, not `npm`: GNU make (msys) finds the extensionless `npm` bash script first, and its shebang
 # launches WSL bash ("execvpe(/bin/bash) failed"). npm.cmd is the real Windows launcher.
 NPM ?= npm.cmd
-.PHONY: report allure test-payment test-network
+.PHONY: report allure test-payment test-network test-shipping
 
 
 help: ## Show available local-lab commands (db-reset deletes local data)
@@ -140,6 +140,12 @@ test-kyc: ## KYC levels, review status and verification form (one account per te
 
 test-items: ## Item order history and item inventory (API and web UI)
 	$(NPM) run test:items
+
+# The real worker sweeps the same table as the workers the tests create, so it is stopped for the run and started
+# again whatever the result.
+test-shipping: ## Shipment tests with shipping-worker stopped, then started again
+	$(COMPOSE) stop shipping-worker
+	@$(NPM) run test:shipping; status=$$?; $(COMPOSE) start shipping-worker; exit $$status
 
 test-notifications: ## Notification lab (RabbitMQ outbox, inbox, provider mock): API and web UI, hardened mode
 	$(NPM) run test:notifications

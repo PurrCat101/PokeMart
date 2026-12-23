@@ -411,7 +411,7 @@
 
 **จุดประสงค์:** ตรวจการจัดส่งเมื่อ provider มีปัญหา ได้แก่ retry, timeout, lease ของ worker, การกู้คืน และการกระจายงาน
 
-**Project `shipping`** ต้องรัน `real-state-setup` ก่อน และตามที่เอกสาร README ระบุ ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ที่รันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง)
+**Project `shipping`** ต้องรัน `real-state-setup` ก่อน ใช้ `make test-shipping` ซึ่งหยุด container `shipping-worker` ระหว่างรันแล้วเปิดคืนให้แม้เทสไม่ผ่าน ถ้า worker ยังรันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง) ถ้ารันด้วย `npm run test:shipping` ต้องหยุดและเปิด worker เอง
 
 ไฟล์ `shipping/shipping.spec.ts` มีเทสที่ตั้งชื่อด้วยหมายเลข:
 

@@ -154,7 +154,7 @@ npm run build:web
 npx --workspace=@pokemart/web next start -p 14003   # เปิดค้างไว้ใน terminal แยก
 ```
 
-ก่อนรัน shipping ให้หยุด worker ของชุดนั้นด้วย `docker compose stop shipping-worker` และเปิดคืนด้วย `docker compose start shipping-worker` เลิกใช้แล้วลบทั้งชุดด้วย `docker compose down -v` ใน terminal ที่ยังตั้ง `COMPOSE_PROJECT_NAME='pmtest'` อยู่
+รัน shipping ด้วย `make test-shipping` ซึ่งหยุดและเปิด worker ของชุดนั้นให้ เลิกใช้แล้วลบทั้งชุดด้วย `docker compose down -v` ใน terminal ที่ยังตั้ง `COMPOSE_PROJECT_NAME='pmtest'` อยู่
 
 ### เว็บแอป
 
@@ -208,7 +208,7 @@ Login คืน JWT อายุ 15 นาที และ refresh cookie (ด�
 | `npm run test:pokeapi` | Internal API แยกตาม endpoint | stack |
 | `npm run test:purchase-retry` | UI: retry ด้วย `checkoutId` เดิมและ replay (stub ที่ `/api/checkouts`) | stack |
 | `npm run test:e2e` | User journeys ผ่าน BFF ถึง MySQL | stack |
-| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle, shipment ต่อ line ของ checkout (ควรหยุด container `shipping-worker` ก่อนรัน เพราะ worker ตัวจริงกวาดตารางเดียวกับ worker ในเทสและทำให้บางเคสแกว่ง) | stack |
+| `npm run test:shipping` | Shipment: resilience, batch worker, idempotency, delivery lifecycle, shipment ต่อ line ของ checkout (ใช้ `make test-shipping` ซึ่งหยุด `shipping-worker` ระหว่างรันแล้วเปิดคืนให้ เพราะ worker ตัวจริงกวาดตารางเดียวกับ worker ในเทสและทำให้บางเคสแกว่ง) | stack |
 | `npm run test:kyc` | KYC levels, สถานะตรวจสอบ และฟอร์มยืนยันตัวตน (API + UI) | stack |
 | `npm run test:items` | ประวัติคำสั่งซื้อ item, shipment ของ item และหน้า Orders (API + UI) | stack |
 | `npm run test:ui` | Web UI: login, purchase flow, ซื้อตะกร้าหลายรายการแบบ atomic, shipping resilience | stack |
@@ -257,6 +257,7 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make db-migrate` / `make db-status` | รัน / ดู Liquibase changeset ที่ค้างอยู่ |
 | `make fresh` | **ลบข้อมูล local ทั้งหมด** แล้วเริ่มใหม่ |
 | `make db-reset` | **ลบฐานข้อมูล** แล้วสร้างใหม่ด้วย Liquibase |
+| `make test-shipping` | รันชุด shipping โดยหยุด `shipping-worker` ระหว่างรัน แล้วเปิดคืนแม้เทสไม่ผ่าน |
 | `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
 | `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมจากการซื้อและการรัน test) |
 | `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |

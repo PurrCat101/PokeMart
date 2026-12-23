@@ -144,6 +144,7 @@ The Makefile is the documented entry point for common local workflows. It wraps 
 | `make test-api` | Run endpoint-level API validation tests against the selected real target |
 | `make test-purchase-retry` | Verify purchase ID retry and duplicate behavior against the real BFF |
 | `make test-e2e` | Run end-to-end business flows against the real BFF and services |
+| `make test-shipping` | Stop shipping-worker, run the shipment tests, then start it again even on failure |
 | `make db-seed` | Confirm baseline data is present |
 | `make db-migrate` | Apply pending Liquibase changesets (safe to repeat) |
 | `make db-status` | Show applied and pending Liquibase changesets |
