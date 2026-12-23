@@ -150,7 +150,7 @@ The Makefile is the documented entry point for common local workflows. It wraps 
 | `make db-adopt` | One time, for a pre-Liquibase volume: record the baseline as applied |
 | `make db-reset` | Destructively recreate local lab data and re-apply every changeset; warning required in help and docs |
 | `make fresh` | Destructively wipe local data and start everything clean (`down -v` then `up`); use it to begin a practice or test session from a known state |
-| `make lint` | ESLint for the web app and type-check every service |
+| `make lint` | Type-check every service and the tests, then ESLint the services, tests and web app (same checks as CI) |
 | `make test-all` | Lint, build, start the stack, run the whole Playwright suite, then always stop the stack |
 | `make observe` | Start everything plus Grafana, Loki and Prometheus (stop with `make down`) |
 | `make test-observability` | Metrics tests; log and Grafana tests run only when `make observe` is up |

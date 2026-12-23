@@ -165,4 +165,4 @@ npm run test:e2e
 
 - `.env` ใช้สำหรับ local development เท่านั้น ห้ามใส่ credentials จริงหรือ commit secret
 - `make fresh` และ `make db-reset` เป็นคำสั่งทำลายข้อมูลใน local database volume ใช้เฉพาะเมื่อต้องการลบข้อมูลทดสอบทั้งหมด ห้ามใช้กับ shared/production environment
-- Authentication ปัจจุบันเป็น fixed development identity ไม่เหมาะกับ production
+- Authentication ใช้บัญชี seed และ secret สำหรับ local ไม่มี signup, reset password หรือ rate limiting แบบ production จึงไม่เหมาะกับ production

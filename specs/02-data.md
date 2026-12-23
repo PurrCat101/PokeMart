@@ -42,7 +42,7 @@ There is no idempotency-key table. A client creates a UUID purchase ID before it
 Requirements:
 - A fresh MySQL volume automatically initializes schema and baseline shop seed data.
 - The seed creates a local demo profile and scrypt password hash; it must never store plaintext credentials.
-- The demo login issues a one-hour HS256 JWT. The API validates JWTs for wallet, inventory, and purchase resources; catalog reads remain public.
+- The demo login issues a 15-minute HS256 JWT and a rotating refresh cookie (`14-auth-sessions.md`). The API validates JWTs for wallet, inventory, and purchase resources; catalog reads remain public.
 - Configure `AUTH_JWT_SECRET` outside the local lab with at least 32 random bytes. Never use the Compose development fallback in a deployed environment.
 - Authentication is a local learning flow: no public sign-up, password reset, or production-grade abuse controls. Sessions and rotating refresh tokens are in `auth_sessions` and `auth_refresh_tokens` (migration 015, see `14-auth-sessions.md`).
 - Existing volumes backfill user profiles before adding foreign keys; imported profiles have no login password until credentials are provisioned.

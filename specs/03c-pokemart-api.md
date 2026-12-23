@@ -12,7 +12,7 @@ The formal contract is `specs/pokemart-openapi.yaml`. This file describes the ru
 
 ## 2. Authentication and caller identity
 
-Catalog reads are public. `POST /pokemart/v1/auth/login` verifies a user's email/password against the stored scrypt hash and returns a one-hour HS256 access token. `GET /pokemart/v1/auth/me`, wallet, inventory, and purchase operations require `Authorization: Bearer <accessToken>`.
+Catalog reads are public. `POST /pokemart/v1/auth/login` verifies a user's email/password against the stored scrypt hash and returns a 15-minute HS256 access token and a refresh token (`14-auth-sessions.md`). `GET /pokemart/v1/auth/me`, wallet, inventory, and purchase operations require `Authorization: Bearer <accessToken>`.
 
 The API validates the signature, algorithm, issuer, audience, issue/expiry times, and the active user row on every protected request. It takes `user_id` from the verified JWT `sub` claim; it does not trust `X-User-Id`. Missing, malformed, expired, invalid, or inactive-user tokens return `401 UNAUTHORIZED`. Incorrect login credentials return the generic `401 INVALID_CREDENTIALS`.
 

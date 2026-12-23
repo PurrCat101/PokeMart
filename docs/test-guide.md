@@ -683,7 +683,7 @@ npm run test:report
 1. **Project `ui` ไม่ได้พึ่งพา `real-state-setup`** ค่าที่ได้จากการตรวจ `playwright.config.ts` ระบุว่า project `ui` ไม่มี `dependencies` ดังนั้นเทสในกลุ่มนี้ไม่ได้รับการรีเซ็ต baseline โดยอัตโนมัติ ผลที่ได้อาจขึ้นกับสถานะก่อนหน้า
 2. **NOI-011 ไม่อยู่ในสเปก** ไฟล์ `tests/testCases/notifications/api.spec.ts` มี NOI-011 แต่ spec 13 ระบุเฉพาะ NOI-001 ถึง NOI-010 ควรเพิ่มในสเปกหรือระบุว่าเป็นเทสนอกสเปก
 3. **ผลใน naive ของ notification lab ยังไม่ได้รันซ้ำ** ตัวเลขในหัวข้อ 11 มาจากวันที่ 2026-11-28
-4. **ความไม่ตรงกันระหว่าง README กับ workflow:** README (หัวข้อ CI) ระบุว่า CI รันเฉพาะส่วนที่ไม่ใช้ฐานข้อมูล แต่ไฟล์ `.github/workflows/ci.yml` มี job `integration` ที่เปิด stack จริงและรัน `test:api`, `test:pokeapi`, `test:e2e`, `test:kyc`, `test:items`, `test:ui`, `test:notifications` และ `test:shipping` ส่วน `test:observability` และโหมด naive ไม่ได้รันใน CI ควรแก้ README ให้ตรงกับ workflow
+4. **โหมด `naive` ของ notification lab ไม่ได้รันใน CI** เพราะออกแบบให้ไม่ผ่าน ต้องรันเองด้วย `make test-notifications-naive`
 5. **ชุด `shipping` ควรหยุด worker ก่อนรัน** ตามคำเตือนใน README ถ้าไม่หยุด บางเคสอาจ flaky
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
 ---

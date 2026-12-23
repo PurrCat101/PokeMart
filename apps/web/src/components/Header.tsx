@@ -59,7 +59,7 @@ export function Header({
           Skip to content
         </a>
 
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 min-[400px]:gap-4 sm:px-6 lg:px-8">
           {/* Brand */}
           <Link
             href="/"
@@ -71,7 +71,8 @@ export function Header({
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-brand-fg">
               <PokeballIcon className="h-5 w-5" />
             </div>
-            <span className="text-lg font-bold tracking-tight">PokéMart</span>
+            {/* Signed in, the five buttons leave no room for the name on phones under 400px. */}
+            <span className="text-lg font-bold tracking-tight max-[399px]:hidden">PokéMart</span>
           </Link>
 
           {/* Primary navigation (desktop) */}
@@ -104,7 +105,7 @@ export function Header({
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2">
             {user && <NotificationBell />}
             {user && <WalletMenu wallet={wallet} onNavigate={onNavigate} />}
 
