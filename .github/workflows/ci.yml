@@ -135,7 +135,8 @@ jobs:
           done
           docker compose logs --tail=100
           exit 1
-      - run: npm run test:api -- --grep AUTH-RF-07f
+      # Call Playwright directly: the root npm script runs a second npm, which drops the --grep flag.
+      - run: npx playwright test --config tests/playwright.config.ts --project=api --grep AUTH-RF-07f
       - name: Stop the stack
         if: ${{ always() }}
         run: docker compose down -v
