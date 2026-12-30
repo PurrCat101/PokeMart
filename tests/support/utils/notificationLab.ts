@@ -203,6 +203,14 @@ export async function publishedAt(database: MySQLConnection, eventId: string): P
   return rows.length && rows[0].published_at ? new Date(rows[0].published_at) : null;
 }
 
+/**
+ * Puts a published row back to unpublished: what the outbox looks like when the relay dies after the broker confirmed
+ * but before it saved `published_at`. The relay then publishes the same event again.
+ */
+export async function markUnpublished(database: MySQLConnection, eventId: string): Promise<void> {
+  await database.query('UPDATE outbox_events SET published_at=NULL WHERE event_id=?', [eventId]);
+}
+
 export async function unpublishedCount(database: MySQLConnection): Promise<number> {
   const [rows] = await database.query<RowDataPacket[]>(
     'SELECT COUNT(*) AS count FROM outbox_events WHERE published_at IS NULL',
@@ -256,6 +264,18 @@ export async function attemptOutcomes(database: MySQLConnection, eventId: string
     [eventId],
   );
   return rows.map((row) => String(row.outcome));
+}
+
+/**
+ * Waits until the consumer has tried to send one of these events and the provider refused it (mode `down`). This is the
+ * proof that the consumer holds that event now. The provider's `received` counter cannot say which event it counted.
+ */
+export async function waitForRefusedSend(database: MySQLConnection, ...eventIds: string[]): Promise<void> {
+  await expect
+    .poll(async () => (await Promise.all(eventIds.map((id) => attemptOutcomes(database, id)))).flat(), {
+      timeout: 30_000,
+    })
+    .toContain('UNAVAILABLE');
 }
 
 /**

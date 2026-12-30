@@ -3,8 +3,8 @@ import { expect, test } from '../../support/fixtures/notificationFixtures';
 import { body, closeBag, newCheckoutId, openBag } from '../../support/utils/checkoutBag';
 import * as lab from '../../support/utils/notificationLab';
 
-// Notification lab (specs/13-notifications.md, section 14, table of NOI-001 to NOI-009). Every test runs in both modes.
-// In `hardened` they all pass. In `naive` the tests of NOI-002 to NOI-008 must FAIL: that is the lab. The provider
+// Notification lab (specs/13-notifications.md, section 14, table in section 14). Every test runs in both modes.
+// In `hardened` they all pass. In `naive` the tests of NOI-002 to NOI-008 and NOI-013 must FAIL: that is the lab. The provider
 // mock counts what was really sent, so the assertions never trust the API's answer.
 //
 // Timing: the lab TTL is 10 seconds (docker-compose.yml), so every test that must not expire finishes well inside it.
@@ -94,8 +94,8 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
       const checkoutId = newCheckoutId(bag);
       expect((await bffRequest.post('/api/checkouts', { data: body(bag, checkoutId) })).status()).toBe(201);
       const eventId = await lab.outboxEventId(database, checkoutId, 'order.placed');
-      // A refused request is not recorded per event, so wait on the global counter (the queue was quiet before this test).
-      await expect.poll(async () => (await provider.stats()).received, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+      // The kill must land while the consumer is working on this event, not before the event has reached it.
+      await lab.waitForRefusedSend(database, eventId);
 
       // Kill the process while it still holds the message (not yet recorded as sent), then bring the provider back.
       try {
@@ -113,13 +113,13 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     }
   });
 
-  test('NOI-005 a backlog drains at the configured rate, not all at once', async ({ provider }) => {
+  test('NOI-005 a backlog drains at the configured rate, not all at once', async ({ database, provider }) => {
     // 12 events, not the 50 in the spec: at 5 per second, 50 events take 10 seconds to drain, which is the whole lab TTL.
     // Twelve still show the rate clearly (naive sends all twelve at once) and finish well inside the TTL.
     await provider.setMode('down');
     const envelopes = Array.from({ length: 12 }, () => lab.makeEnvelope('order.placed', lab.newOrderData()));
     for (const envelope of envelopes) await lab.publish(envelope);
-    await expect.poll(async () => (await provider.stats()).received, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+    await lab.waitForRefusedSend(database, envelopes[0].eventId);
 
     await provider.setMode('success');
     await expect
@@ -144,7 +144,7 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     const occurredAt = new Date();
     const envelope = lab.makeEnvelope('order.placed', lab.newOrderData(), occurredAt);
     await lab.publish(envelope);
-    await expect.poll(async () => (await provider.stats()).received, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    await lab.waitForRefusedSend(database, envelope.eventId);
 
     // Wait until the 10-second TTL (counted from occurredAt, not from when it was queued) has passed.
     await expect
@@ -171,7 +171,8 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
     ];
     // Written to the outbox together, as the shipping worker would write them, so the relay publishes them as a burst.
     for (const envelope of events) await lab.insertOutboxEvent(database, envelope, purchaseId);
-    await expect.poll(async () => (await provider.stats()).received, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    // Any of the three: naive tries the first event, hardened skips the older ones and tries the latest.
+    await lab.waitForRefusedSend(database, ...events.map((event) => event.eventId));
 
     await provider.setMode('success');
     for (const envelope of events) {
@@ -231,6 +232,34 @@ test.describe('NOI: notification lab (outbox, inbox, provider)', () => {
       await lab.waitForRabbitMq();
       await expect.poll(() => lab.inboxRowCount(database, eventId), { timeout: 90_000 }).toBe(1);
       await expect.poll(() => provider.acceptedFor(eventId), { timeout: 90_000 }).toBe(1);
+    } finally {
+      await closeBag(bag);
+    }
+  });
+
+  test('NOI-013 an event the relay publishes again gives one inbox entry and one send', async ({
+    bffRequest,
+    testEnvironment,
+    database,
+    provider,
+  }) => {
+    const bag = await openBag(testEnvironment);
+    try {
+      const checkoutId = newCheckoutId(bag);
+      expect((await bffRequest.post('/api/checkouts', { data: body(bag, checkoutId) })).status()).toBe(201);
+      const eventId = await lab.outboxEventId(database, checkoutId, 'order.placed');
+      await expect.poll(() => provider.acceptedFor(eventId), { timeout: 30_000 }).toBe(1);
+      await expect.poll(() => lab.publishedAt(database, eventId), { timeout: 30_000 }).not.toBeNull();
+
+      // Simulated, not a real crash: the relay cannot be killed at that exact point from outside.
+      await lab.markUnpublished(database, eventId);
+      await expect
+        .poll(() => lab.publishedAt(database, eventId), { message: 'the relay publishes it again', timeout: 30_000 })
+        .not.toBeNull();
+      await lab.waitUntilQuiet(database, provider);
+
+      expect(await lab.inboxRowCount(database, eventId)).toBe(1);
+      expect(await provider.acceptedFor(eventId)).toBe(1);
     } finally {
       await closeBag(bag);
     }

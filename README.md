@@ -240,7 +240,7 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make test-shipping` | รันชุด shipping โดยหยุด `shipping-worker` ระหว่างรัน แล้วเปิดคืนแม้เทสไม่ผ่าน |
 | `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
 | `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมจากการซื้อและการรัน test) |
-| `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
+| `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 และ NOI-013 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
 | `make help` | แสดงทุก target |
 
 GitHub Actions (`.github/workflows/ci.yml`) รันทุก PR: typecheck, lint, unit test, ตรวจ formatting ของไฟล์ที่เปลี่ยน, `test:switch:mock`, ชุดที่ใช้ stack จริง, Observability, session 31 นาที และการสร้าง/อัปเกรดฐานข้อมูล สรุปของแต่ละรอบ Playwright แยกจำนวน failed และ skipped ไว้ในหน้า job summary
