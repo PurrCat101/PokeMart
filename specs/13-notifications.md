@@ -1,6 +1,6 @@
 # 13 Notifications: event-driven delivery และปัญหา notification storm
 
-> สถานะ: **implemented (เฟส 1 ถึง 3 เสร็จ 2026-11-28)** ชุดเทส NOI-001 ถึง NOI-010 และเทส UI ผ่านทั้งหมดในโหมด `hardened` และในโหมด `naive` NOI-002 ถึง NOI-008 แดงตามที่ออกแบบ (ดู หัวข้อ 14 และ 16) ค่าตัวเลขบางค่า (TTL, rate limit, จำนวน retry) ตั้งผ่าน env ได้ ค่าที่ใช้ใน lab อยู่ใน หัวข้อ 13 และ 16
+> สถานะ: **implemented (เฟส 1 ถึง 3 เสร็จ 2026-11-28)** ชุดเทส NOI-001 ถึง NOI-013 และเทส UI ผ่านทั้งหมดในโหมด `hardened` และในโหมด `naive` NOI-002 ถึง NOI-008 กับ NOI-013 แดงตามที่ออกแบบ (ดู หัวข้อ 14 และ 16) ค่าตัวเลขบางค่า (TTL, rate limit, จำนวน retry) ตั้งผ่าน env ได้ ค่าที่ใช้ใน lab อยู่ใน หัวข้อ 13 และ 16
 
 ## 1. Purpose
 
@@ -294,6 +294,7 @@ RabbitMQ topology
 | NOTI-008 | ส่ง poison message (payload ที่ประมวลผลไม่ได้) แล้วตามด้วย event ปกติ | poison อยู่ใน DLQ และ event ปกติถูกส่งตามลำดับ | ติดวนที่ poison และ event ปกติไม่ถูกประมวลผล |
 | NOTI-009 | หยุด RabbitMQ, checkout, เปิดกลับ | checkout `201` ทันที และ notification มาถึงหลัง broker กลับ | (ไม่แยกโหมด: outbox ใช้กับทั้งสองโหมด) |
 | NOTI-010 | UI: ซื้อของ แล้วเห็นไอคอนจำนวนที่ยังไม่อ่านเพิ่ม เปิดรายการ กดอ่าน | จำนวนลดลงเป็น 0 และรายการยังอยู่ | เหมือนกัน |
+| NOTI-013 | checkout สำเร็จจนเข้า inbox แล้ว ตั้ง `published_at` กลับเป็น NULL เพื่อจำลองว่า relay ตายก่อนบันทึกผล | relay publish ซ้ำ, inbox มี 1 รายการ และ provider `accepted = 1` | inbox มี 2 รายการ |
 
 ## 15. Acceptance criteria
 
@@ -304,7 +305,7 @@ RabbitMQ topology
 - ตอน drain หลัง provider กลับมา อัตราที่ provider รับไม่เกินที่ตั้ง และข้อความที่เกิน TTL ไม่ถูกส่งออก
 - Poison message เข้า DLQ ภายในจำนวนครั้งที่กำหนด และไม่ขวางข้อความอื่น
 - ผู้ใช้เห็นเฉพาะ inbox ของตัวเอง และ notification ของผู้อื่นตอบ `404 NOTIFICATION_NOT_FOUND`
-- เทสในกลุ่ม NOTI-002 ถึง NOTI-008 แดงกับ `naive` และเขียวกับ `hardened`
+- เทสในกลุ่ม NOTI-002 ถึง NOTI-008 และ NOTI-013 แดงกับ `naive` และเขียวกับ `hardened`
 - Test-only routes ของ provider mock ไม่เปิดผ่าน BFF และไม่ปรากฏใน `specs/openapi.yaml`
 
 ## 16. สิ่งที่ปรับระหว่าง implement
@@ -346,11 +347,23 @@ RabbitMQ topology
 
 NOI-009 และ NOI-010 ผ่านทั้งสองโหมด เพราะเป็นความทนทานของ outbox และของหน้าเว็บ ไม่ใช่ของ consumer
 
+### ผลรอบเพิ่ม NOI-013 (2026-12-30)
+
+| รอบ | คำสั่ง | ผล |
+|---|---|---|
+| hardened | `npm run test:notifications` | 14 passed (รวม `real-state-setup`) |
+| naive | `npm run test:notifications` กับ override | 8 failed: NOI-002 ถึง NOI-008 และ NOI-013 ที่เหลือผ่าน |
+
+- NOI-013 ใน `naive`: inbox มี 2 แถว เพราะ consumer ไม่กัน event ที่ relay ส่งซ้ำ
+- NOI-013 จำลองสภาพหลัง relay ตายด้วยการแก้ `published_at` ใน DB ไม่ได้ kill relay จริง
+- วันเดียวกันพบว่า NOI-004 ใน `naive` แดงบ้างเขียวบ้าง สาเหตุคือ fixture reset provider ก่อนส่ง sentinel ตัวนับ `received` จึงเป็น 1 ตั้งแต่ก่อนเทสเริ่ม และ NOI-004 kill consumer ก่อนที่จะได้ทำงานกับ event ของเทส
+- แก้แล้วสองจุด: fixture reset อีกครั้งหลัง sentinel และ NOI-004 ถึง NOI-007 รอให้ `notification_attempts` ของ event ตัวเองมีค่า `UNAVAILABLE` (helper `waitForRefusedSend`) แทนการรอตัวนับรวม
+
 ### คู่มือ QA สั้นๆ
 
 1. เปิดระบบด้วย `make up` (โหมด `hardened`, TTL 10 วินาที)
-2. รัน `make test-notifications` ควรเห็น 13 passed
-3. รัน `make test-notifications-naive` ควรเห็น NOI-002 ถึง NOI-008 แดง และ NOI-001, NOI-009, NOI-010 เขียว คำสั่งนี้จะกลับเป็น `hardened` เองเมื่อจบ
+2. รัน `make test-notifications` ควรเห็น 14 passed (รวม `real-state-setup`)
+3. รัน `make test-notifications-naive` ควรเห็น NOI-002 ถึง NOI-008 และ NOI-013 แดง และ NOI-001, NOI-009, NOI-010 เขียว คำสั่งนี้จะกลับเป็น `hardened` เองเมื่อจบ
 4. ดูว่า provider ส่งจริงกี่ครั้ง: `http://localhost:4007/__test/stats` (`accepted`, `received`, `duplicatesByKey`, `peakPerSecond`) และ `/__test/deliveries` ต่อ `eventId`
 5. ดูคิว: RabbitMQ management `http://localhost:15672` (guest/guest) คิว `notifications.inbox` และ `notifications.dlq`
 6. ดู log เป็น JSON: `make logs` ค้นหา `action` เช่น `outbox_published`, `breaker_open`, `dead_lettered`, `rabbit_unavailable`

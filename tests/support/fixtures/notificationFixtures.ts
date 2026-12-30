@@ -14,12 +14,16 @@ type NotificationFixtures = {
 
 export const test = base.extend<NotificationFixtures>({
   provider: async ({ playwright, database }, use) => {
-    const context: APIRequestContext = await playwright.request.newContext({ baseURL: testConfig.notificationProviderBaseUrl });
+    const context: APIRequestContext = await playwright.request.newContext({
+      baseURL: testConfig.notificationProviderBaseUrl,
+    });
     const provider = new NotificationProviderService(context);
     try {
       await provider.reset();
       // Earlier suites may still have events on the way. Let them finish before the test starts counting.
       await lab.waitUntilQuiet(database, provider);
+      // Reset again: the sentinel of waitUntilQuiet is itself counted by the provider.
+      await provider.reset();
       await use(provider);
     } finally {
       await provider.setMode('success');

@@ -152,7 +152,7 @@ npm run test:e2e
 | [`10-shipping-integration.md`](10-shipping-integration.md) | Shipping provider, shipment lifecycle, retry/batch, recovery และ UI/API test scenarios |
 | [`11-payment-integration.md`](11-payment-integration.md) | Payment mock, wallet top-up และ idempotent recovery contract |
 | [`12-kyc.md`](12-kyc.md) | KYC levels และ purchase gating |
-| [`13-notifications.md`](13-notifications.md) | Notification service ผ่าน RabbitMQ, outbox และ lab เรื่อง notification storm (implemented: ชุดเทส NOI-001 ถึง NOI-010 ผ่านใน `hardened`, โหมด `naive` แดงตามที่ออกแบบ) |
+| [`13-notifications.md`](13-notifications.md) | Notification service ผ่าน RabbitMQ, outbox และ lab เรื่อง notification storm (implemented: ชุดเทส NOI-001 ถึง NOI-013 ผ่านใน `hardened`, โหมด `naive` แดงตามที่ออกแบบ) |
 | [`14-auth-sessions.md`](14-auth-sessions.md) | Refresh rotation, logout และ session revocation (implemented: migration 015/016, เทส AUTH-RF) |
 | [19 — แผนรวมและจุดตัดสินใจ](19-commerce-plan.md) | แผนเดิมก่อนพัฒนา ระยะส่วนใหญ่ลงโค้ดแล้ว ดูสถานะที่หัวสเปก 15–20 |
 | [15 — Wallet Ledger](15-wallet-ledger.md) | ทำแล้ว: บัญชีเงินและยอดขายสุทธิ |

@@ -163,9 +163,9 @@ test-shipping: ## Shipment tests with shipping-worker stopped, then started agai
 test-notifications: ## Notification lab (RabbitMQ outbox, inbox, provider mock): API and web UI, hardened mode
 	$(NPM) run test:notifications
 
-# Runs the same suite against NOTIFY_MODE=naive. NOI-002..008 are supposed to FAIL here: that is the lab. The stack is
+# Runs the same suite against NOTIFY_MODE=naive. NOI-002..008 and NOI-013 are supposed to FAIL here: that is the lab. The stack is
 # put back to hardened afterwards, whatever the result.
-test-notifications-naive: ## Same suite with the naive consumer: NOI-002..008 must fail (lab demo), then hardened is restored
+test-notifications-naive: ## Same suite with the naive consumer: NOI-002..008 and 013 must fail (lab demo), then hardened is restored
 	$(COMPOSE) -f docker-compose.yml -f docker-compose.naive.yml up -d --no-deps --force-recreate notification-service
 	@$(NPM) run test:notifications; status=$$?; $(COMPOSE) up -d --no-deps --force-recreate notification-service; exit $$status
 
