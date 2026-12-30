@@ -1,6 +1,6 @@
 # คู่มือการทดสอบ
 
-![04 เส้นทางทดสอบ Contract, Integration และ Network พร้อมรายงาน Playwright และ Allure](../specs/images/PokMart-Testing-Architecture.png)
+![04 เส้นทางทดสอบ Mock, Integration และ Network พร้อมรายงาน Playwright และ Allure](../specs/images/PokMart-Testing-Architecture.png)
 
 เอกสารนี้อธิบายชุดการทดสอบทั้งหมดของ PokéMart ได้แก่ คำสั่งที่ใช้ สิ่งที่แต่ละชุดตรวจ ต้องเตรียมอะไรก่อนรัน และรายการเทสแต่ละตัว
 
@@ -8,9 +8,10 @@
 
 ## สารบัญ
 
+0. [เริ่มเร็วสำหรับ QA](#0-เริ่มเร็วสำหรับ-qa)
 1. [ภาพรวมคำสั่ง](#1-ภาพรวมคำสั่ง)
 2. [ก่อนรันการทดสอบ](#2-ก่อนรันการทดสอบ)
-3. [ชุดทดสอบ WireMock (`test:mocked`)](#3-ชุดทดสอบ-wiremock-testmocked)
+3. [ชุดสลับ mock กับระบบจริง (`test:switch`)](#3-ชุดสลับ-mock-กับระบบจริง-testswitch)
 4. [ชุดทดสอบ API ผ่าน BFF (`test:api`)](#4-ชุดทดสอบ-api-ผ่าน-bff-testapi)
 5. [ชุดทดสอบ Internal API (`test:pokeapi`)](#5-ชุดทดสอบ-internal-api-testpokeapi)
 6. [ชุดทดสอบ End-to-End (`test:e2e`, `test:purchase-retry`)](#6-ชุดทดสอบ-end-to-end-teste2e-testpurchase-retry)
@@ -23,7 +24,39 @@
 13. [ชุดเตรียมข้อมูล (`real-state-setup`)](#13-ชุดเตรียมข้อมูล-real-state-setup)
 14. [โหมดและตัวเลือกพิเศษ](#14-โหมดและตัวเลือกพิเศษ)
 15. [ข้อจำกัดที่ทราบ](#15-ข้อจำกัดที่ทราบ)
-16. [Back Office, โปรโมชั่นและคูปอง](#16-back-office-โปรโมชั่นและคูปอง)
+16. [Payment, Back Office, โปรโมชั่นและคูปอง](#16-payment-back-office-โปรโมชั่นและคูปอง)
+17. [Unit, storage failure และ transaction](#17-unit-storage-failure-และ-transaction)
+18. [สำหรับผู้พัฒนา: รัน Lab ชุดที่สองแยกจากชุดหลัก](#18-สำหรับผู้พัฒนา-รัน-lab-ชุดที่สองแยกจากชุดหลัก)
+19. [ชุดจำลองระบบล่ม (`test:resilience`)](#19-ชุดจำลองระบบล่ม-testresilience)
+
+---
+
+## 0. เริ่มเร็วสำหรับ QA
+
+ไม่ต้องแก้โค้ดและไม่ต้องมี `make` ทำตาม[ขั้นติดตั้งใน README](../README.md#เริ่มต้นใช้งาน) หนึ่งครั้ง แล้วรันคำสั่งจากโฟลเดอร์ `PokeMart`
+
+| อยากทำอะไร | คำสั่ง |
+|---|---|
+| เปิดระบบ (ทุกครั้งที่เปิดเครื่องใหม่หรือหลัง `git pull`) | `docker compose up -d --build` |
+| รันเทสทีละเรื่อง | `npm run test:api` (ชื่ออื่นดูตารางในหัวข้อ 1) |
+| รันเทสทั้งหมด | `npm test` |
+| รันเทส shipping ให้ผลนิ่ง | `docker compose stop shipping-worker`, `npm run test:shipping`, `docker compose start shipping-worker` |
+| เปิดรายงานผลล่าสุด | `npm run test:report` (กด `Ctrl+C` เพื่อปิด) |
+| ปิดระบบ | `docker compose down` |
+
+ไม่ต้องเปิดเว็บเอง ชุดที่ใช้หน้าเว็บจะเปิดให้ระหว่างรัน
+
+**อ่านผล:** บรรทัดสรุปท้ายสุดบอกจำนวน `passed`, `failed` และ `skipped` ถ้ารัน `npm test` จะมี `skipped` เป็นปกติ เช่น AUTH-RF-07f ที่ต้องรอ 31 นาที และเทส log ที่ต้องเปิด Grafana ก่อน
+
+**ถ้าไม่ผ่าน**
+
+| อาการ | สาเหตุที่พบได้และวิธีแก้ |
+|---|---|
+| `Executable doesn't exist` | ยังไม่ได้ติดตั้ง browser รัน `npx playwright install chromium` |
+| `ECONNREFUSED` | ระบบยังไม่เปิด ตรวจ Docker Desktop แล้วรัน `docker compose up -d --build` |
+| `port is already allocated` | มีโปรแกรมอื่นใช้พอร์ตเดียวกัน ปิดโปรแกรมนั้น หรือเปลี่ยนพอร์ตใน `.env` |
+| เทส shipping ไม่ผ่านบางครั้ง | `shipping-worker` แย่งงานกับเทส รันด้วยคำสั่ง shipping ในตารางด้านบน |
+| ข้อมูลเพี้ยนจากการลองเล่น | `docker compose down -v` แล้วเปิดใหม่ คำสั่งนี้**ลบข้อมูลใน lab ทั้งหมด** |
 
 ---
 
@@ -32,7 +65,9 @@
 | คำสั่ง (npm) | Playwright project | ต้องมี | ใช้เมื่อ |
 |---|---|---|---|
 | `npm test` | ทุก project | stack, WireMock, Grafana (ถ้าต้องการเทส log) | รันทั้งหมดในครั้งเดียว |
-| `npm run test:mocked` | `wiremock` | WireMock | ตรวจ contract ของ BFF โดยไม่ใช้ระบบจริง |
+| `npm run test:resilience` | `resilience` | stack บน Docker | ปิด `pokemart-api` แล้วตรวจว่า BFF ตอบ 503 |
+| `npm run test:switch:mock` | `switch-mock` | WireMock | เขียนและรันเทสต์ก่อน backend เสร็จ |
+| `npm run test:switch:real` | `switch-real` | stack | รันไฟล์เดียวกันกับระบบจริง |
 | `npm run test:api` | `api` | stack | ตรวจ public API ผ่าน BFF |
 | `npm run test:pokeapi` | `pokeapi` | stack | ตรวจ internal API ทีละ endpoint |
 | `npm run test:e2e` | `e2e` | stack | ตรวจการใช้งานจากต้นจนจบผ่าน BFF |
@@ -52,7 +87,9 @@
 |---|---|
 | `make test` | เรียก `npm test` |
 | `make test-all` | lint, build, `make up`, `npm test`, แล้ว `make down` เสมอ |
-| `make test-mocked` | เรียก `npm run test:mocked` |
+| `make test-resilience` | เรียก `npm run test:resilience` |
+| `make test-switch-mock` | เรียก `npm run test:switch:mock` |
+| `make test-switch-real` | เรียก `npm run test:switch:real` |
 | `make test-api` | เรียก `npm run test:api` |
 | `make test-payment` | รัน Payment และ Recovery |
 | `make test-network` | เปิด Toxiproxy และรัน Network บน Lab ที่เปิดอยู่ |
@@ -64,47 +101,48 @@
 | `make test-purchase-retry` | เรียก `npm run test:purchase-retry` |
 | `make test-kyc` | เรียก `npm run test:kyc` |
 | `make test-items` | เรียก `npm run test:items` |
+| `make test-ui` | เรียก `npm run test:ui` |
+| `make test-shipping` | หยุด `shipping-worker`, เรียก `npm run test:shipping`, แล้วเปิด worker คืน |
 | `make test-notifications` | เรียก `npm run test:notifications` (hardened) |
 | `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมข้ามการรัน test) |
 | `make test-notifications-naive` | รัน notification lab ในโหมด naive แล้วกลับเป็น hardened อัตโนมัติ (ดูหัวข้อ 14.1) |
 | `make test-observability` | เรียก `npm run test:observability` |
 
-ชุด `ui` และ `shipping` ใช้คำสั่ง npm โดยตรง
+`make` เป็นทางเลือก วิธีติดตั้งอยู่ใน [README](../README.md#คำสั่ง-make-ทางเลือก)
 
 ---
 
 ## 2. ก่อนรันการทดสอบ
 
-1. เปิด Docker Desktop และ `make up` ตามลำดับใน [README](../README.md#ลำดับการเริ่มระบบ)
+1. ติดตั้งตาม [README](../README.md#เริ่มต้นใช้งาน) แล้วเปิด Docker Desktop และรัน `docker compose up -d --build` (หรือ `make up`)
 2. ถ้าต้องการชุด observability ให้รัน `make observe` ก่อน
-3. ชุด `ui`, `kyc-ui`, `items-ui`, `notifications-ui` ต้องมีเว็บให้เข้าถึงได้ ที่ `http://localhost:4003` หรือตามค่า `WEB_BASE_URL` (Playwright จะไม่เปิด dev server ให้เองเมื่อกำหนด `WEB_BASE_URL`)
-4. WireMock ต้องรันที่ `localhost:8080` สำหรับ `test:mocked` (ดู `docker-compose.yml` และโฟลเดอร์ `wiremock/`)
+3. ชุด `ui`, `kyc-ui`, `items-ui`, `notifications-ui` ใช้เว็บที่ `http://localhost:4003` Playwright เปิด dev server ให้เองถ้ายังไม่มี ถ้ากำหนด `WEB_BASE_URL` จะไม่เปิดให้ ต้องรันเว็บที่ URL นั้นไว้ก่อน
+4. WireMock ต้องรันที่ `localhost:8080` สำหรับ `test:switch:mock` (ดู `docker-compose.yml` และโฟลเดอร์ `wiremock/`)
 5. ค่าการเชื่อมต่อและ test data อยู่ใน `tests/configs/.env.<TEST_ENV>` ค่าเริ่มต้นคือ `test`
 
 ---
 
-## 3. ชุดทดสอบ WireMock (`test:mocked`)
+## 3. ชุดสลับ mock กับระบบจริง (`test:switch`)
 
-**จุดประสงค์:** ตรวจว่า BFF ตอบตาม contract ที่กำหนดในสเปกเมื่อ dependency ถูกจำลองด้วย WireMock ชุดนี้ไม่ได้ทดสอบ logic จริงของ BFF หรือฐานข้อมูล ผ่านแล้วจึงยังไม่พิสูจน์ว่าระบบจริงถูกต้อง
+**จุดประสงค์:** เขียนเทสต์รอระหว่างที่ backend ยังไม่เสร็จ แล้วถอด mock ออกและรันไฟล์เดิมกับระบบจริงโดยไม่แก้เทสต์
 
-**ไฟล์:** `tests/testCases/mocked-bff/`
+```bash
+npm run test:switch:mock   # ยิง WireMock :8080 ปิด BFF ได้
+npm run test:switch:real   # ยิง BFF :4001 ปิด WireMock ได้
+```
 
-| ไฟล์ | เทส | สิ่งที่ตรวจ |
-|---|---|---|
-| `browse-wallet.spec.ts` | mocked BFF returns catalog and wallet data in public DTOs | catalog และ wallet ตอบในรูปแบบ DTO สาธารณะ |
-| `catalog.spec.ts` | mocked catalog pagination and item DTO follow the public contract | pagination และรูปแบบ item |
-| `catalog.spec.ts` | mocked catalog rejects unknown query parameters | query parameter ที่ไม่รู้จักถูกปฏิเสธ |
-| `catalog.spec.ts` | mocked catalog detail uses nested Pokémon and listing DTOs | รายละเอียดสินค้ามี DTO ซ้อนตามสเปก |
-| `contract.spec.ts` | WireMock returns the documented exact error bodies for every public error code and endpoint trigger | ทุก error code มี body ตรงตามเอกสาร |
-| `endpoints.spec.ts` | WireMock models every public success endpoint with the exact configured body | ทุก endpoint สำเร็จตอบตาม mapping |
-| `endpoints.spec.ts` | WireMock models a committed bag and a replayed bag on POST /api/checkouts | checkout และการ replay ตาม mapping |
-| `endpoints.spec.ts` | WireMock models empty catalog pages and inventory | หน้าว่างและ inventory ว่าง |
-| `endpoints.spec.ts` | WireMock models readiness failure separately from API error envelopes | `/ready` fail แยกจาก error envelope |
-| `endpoints.spec.ts` | WireMock models dependency outages on every public business endpoint | dependency ล่มทำให้ทุก endpoint ตอบ error ที่กำหนด |
-| `purchase-flow.spec.ts` | @purchase-flow mocked purchase retry succeeds, while a committed ID returns a duplicate error | retry ด้วย ID ที่ยังไม่ commit สำเร็จ และ ID ที่ commit แล้วถูกปฏิเสธ |
-| `purchase-validation.spec.ts` | mocked purchase rejects a missing purchaseId | ไม่มี purchaseId ถูกปฏิเสธ |
-| `purchase-validation.spec.ts` | mocked purchase rejects a malformed purchaseId | purchaseId รูปแบบผิดถูกปฏิเสธ |
-| `purchase-validation.spec.ts` | mocked purchase requires a JSON request body | ต้องส่ง JSON |
+**ไฟล์:** `tests/testCases/switch/purchase.spec.ts`
+
+| เทส | สิ่งที่ตรวจ |
+|---|---|
+| SWITCH-001 | รายละเอียด Pokémon มีราคาและสต็อก |
+| SWITCH-002 | ซื้อแล้วเงินลดเท่ายอดซื้อ และของใน inventory เพิ่ม 1 |
+| SWITCH-003 | ส่ง `purchaseId` เดิมซ้ำได้ 409 และไม่ถูกหักเงินเพิ่ม |
+| SWITCH-004 | ซื้อ Pokémon ที่ไม่มีได้ 404 และไม่ถูกหักเงิน |
+
+สองฝั่งต่างกันแค่ `baseURL` และการเตรียมข้อมูลใน fixture ฝั่ง mock ใช้ token ปลอมและรีเซ็ต WireMock scenario ฝั่งจริง login และรีเซ็ตฐานข้อมูล
+
+ข้อจำกัดของ mock: จำได้แค่สถานะก่อนและหลังการซื้อครั้งแรก การซื้อครั้งที่สองทุกครั้งจึงตอบว่าซ้ำ และรองรับเฉพาะ Pokémon หมายเลข 1 ถ้าจะเพิ่มเคสต้องเพิ่ม mapping ด้วย
 
 ---
 
@@ -244,7 +282,7 @@
 
 **จุดประสงค์:** ตรวจ user journey ผ่าน BFF จนถึง MySQL ว่าการซื้อ checkout และ lifecycle ทำงานร่วมกันถูกต้อง
 
-**Project `e2e`** รวมไฟล์ `e2e/`, `purchases/retry.spec.ts`, `purchases/business-errors.spec.ts`, `purchases/concurrency.spec.ts` และ `purchases/lifecycle.spec.ts` ต้องรัน `real-state-setup` ก่อน
+**Project `e2e`** รวมไฟล์ `e2e/`, `purchases/retry.spec.ts`, `purchases/business-errors.spec.ts`, `purchases/concurrency.spec.ts`, `purchases/lifecycle.spec.ts` และ `purchases/transaction.spec.ts` (ดูหัวข้อ 17) ต้องรัน `real-state-setup` ก่อน
 
 `npm run test:purchase-retry` รันเฉพาะเทสที่มี tag `@purchase-flow` ใน project `e2e`
 
@@ -287,6 +325,10 @@
 | `ui/purchase-retry.spec.ts` | UI-RETRY-001 | retry หลังคำตอบหาย ส่ง checkoutId เดิม และแสดงคำสั่งซื้อที่ replay |
 | | UI-RETRY-002 | การปฏิเสธที่ชัดเจนคืน checkoutId ให้ความพยายามถัดไปเป็น checkout ใหม่ |
 | | UI-RETRY-003 | 503 ขณะ checkout เก็บ checkoutId ไว้และแสดง reference |
+| `ui/purchase-retry.spec.ts` | UI-RETRY-004 ถึง 007 | reload แล้วตรวจคำสั่งซื้อเดิมโดยไม่ตัดเงินซ้ำ และกรณี storage ในเบราว์เซอร์มีปัญหา (หัวข้อ 17) |
+| `ui/product-detail.spec.ts` | (ไม่มี ID) | หน้ารายละเอียดสินค้า: รูปและข้อมูล Pokédex, ร้านยังใช้ได้เมื่อ Pokédex ล่ม, stock และ KYC ของ item, ปุ่มลองใหม่เมื่อร้านล่ม, จำนวนสั่งไม่เกิน stock, ID ที่ไม่ถูกต้อง |
+| `ui/wallet-recovery.spec.ts` | UI-WALLET-STORAGE, UI-WALLET-STALE | เติมเงินแล้วคำตอบหาย reload แล้วตามรายการเดิม, storage เต็มหรือถูกปิดกั้น และการโหลดข้อมูลซ้ำล้มเหลว (หัวข้อ 17) |
+| `ui/back-office.spec.ts` | BO-001 ถึง BO-006 | ดูหัวข้อ 16 |
 | `ui/session-outage.spec.ts` | UI-SESS-001 | บริการล่มขณะตรวจ sign-in ที่บันทึกไว้ แสดงการแจ้งเตือน ไม่ใช่หน้า sign-in |
 | | UI-SESS-002 | 401 ขณะตรวจ sign-in หมายถึงออกจากระบบแล้ว และลบ token ที่ใช้ไม่ได้ |
 | `ui/session-restore.spec.ts` | AUTH-RF-13 | reload กู้ session จาก refresh cookie โดยไม่มี token ใน localStorage |
@@ -403,6 +445,7 @@
 | `items/unified-purchases.spec.ts` | PUR-ONE-001 | ประวัติเดียวแสดงทั้ง Pokémon และ item เรียงใหม่ไปเก่า และตัวกรอง kind จำกัดผลได้ |
 | | PUR-ONE-002 | รายละเอียดและการจัดส่งของทั้งสองประเภทอ่านจาก endpoint เดียวกัน |
 | | PUR-ONE-003 | การซื้อหนึ่งครั้งระบุสินค้าได้เพียงหนึ่งรายการ และ kind ต้องเป็น POKEMON หรือ ITEM |
+| `items/pricing.spec.ts` | (ไม่มี ID) | ราคาบอลและยาเพิ่มตามความแรง และราคาตรงกันทั้งหน้ารายการกับหน้ารายละเอียด |
 | `ui-items/item-history.spec.ts` | ITEM-UI-001 | item ที่ซื้อผ่านเว็บปรากฏในหน้า Orders พร้อมสถานะการจัดส่ง |
 
 ---
@@ -413,7 +456,7 @@
 
 **Project `shipping`** ต้องรัน `real-state-setup` ก่อน ใช้ `make test-shipping` ซึ่งหยุด container `shipping-worker` ระหว่างรันแล้วเปิดคืนให้แม้เทสไม่ผ่าน ถ้า worker ยังรันอยู่จะแย่งงานจากเทส ทำให้บางเคส flaky (ผ่านบ้างไม่ผ่านบ้าง) ถ้ารันด้วย `npm run test:shipping` ต้องหยุดและเปิด worker เอง
 
-ไฟล์ `shipping/shipping.spec.ts` มีเทสที่ตั้งชื่อด้วยหมายเลข:
+เทสตั้งชื่อด้วยหมายเลข ข้อ 1 ถึง 13 และ 18 ถึง 19 อยู่ใน `shipping/shipping.spec.ts` ส่วนข้อ 14 ถึง 17 อยู่ใน `shipping/recovery.spec.ts`
 
 | หมายเลข | สิ่งที่ตรวจ |
 |---|---|
@@ -428,7 +471,7 @@
 | 10 | worker ที่ crash ไป lease ที่หมดอายุทำให้งานถูก claim ใหม่ได้ |
 | 11 | การแยกสิทธิ์ตามเจ้าของ ผู้ใช้ไม่สามารถ query shipment ของคนอื่นได้ |
 | 12 | ตรวจ validation: UUID ผิดรูปแบบ, ไม่มี auth และ purchase ที่ไม่มี |
-| 13 | สถานะการจัดส่งไล่ตาม IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED |
+| 13 | สถานะการจัดส่งไล่ตาม IN_TRANSIT, OUT_FOR_DELIVERY, REFUSED |
 | 14 | provider ล่มนานเกิน maxAttempts เมื่อ provider กลับมา worker กู้ shipment FAILED เอง |
 | 15 | provider ยังล่ม worker ส่ง probe เพียงหนึ่งคำขอ ไม่ใช่หนึ่งคำขอต่อ shipment ที่ค้าง |
 | 16 | ข้อผิดพลาดถาวร (4xx) ไม่ถูกนำกลับมาทำงานอีก |
@@ -443,6 +486,8 @@
 **จุดประสงค์:** เป็น lab สำหรับ QA ที่ทำให้ปัญหา notification storm เกิดขึ้นจริงในรูปแบบที่ทดสอบซ้ำได้ เพื่อให้เห็นว่าเทสแบบใดจับปัญหาได้ และระบบที่มีมาตรการป้องกัน (`hardened`) ผ่านเทสเหล่านี้ได้อย่างไร
 
 **สถาปัตยกรรมโดยย่อ:** PokéMart API เขียน event ลงตาราง `outbox_events` ในทรานแซกชันเดียวกับการเปลี่ยนข้อมูลธุรกิจ outbox relay ส่งเข้า RabbitMQ notification-service รับจากคิว `notifications.inbox` เขียนลง inbox และส่งต่อไปยัง provider mock (ดูรายละเอียดใน [spec 13](../specs/13-notifications.md))
+
+**ไฟล์:** `notifications/api.spec.ts` และ `notifications/ui.spec.ts` (NOI-010, NOI-012)
 
 **ก่อนรัน:** ต้องมี stack, RabbitMQ และ notification-provider-mock ทำงานอยู่ ชุด `notifications` (API) ต้องรัน `real-state-setup` ก่อน ชุด `notifications-ui` ใช้เว็บที่ `WEB_BASE_URL`
 
@@ -639,7 +684,7 @@
 
 **Project ที่พึ่งพาชุดนี้ (ตาม `playwright.config.ts`):** `api`, `e2e`, `kyc`, `kyc-ui`, `items`, `items-ui`, `pokeapi`, `shipping`, `notifications`, `notifications-ui`
 
-**Project ที่ไม่พึ่งพาชุดนี้:** `wiremock` (ใช้ WireMock), `ui` (ดูหัวข้อ 15), `observability`
+**Project ที่ไม่พึ่งพาชุดนี้:** `switch-mock` (ใช้ WireMock), `ui` (ดูหัวข้อ 15), `observability`
 
 ---
 
@@ -688,13 +733,18 @@ npm run test:report
 6. **เทสบางตัวใช้ข้อมูลที่ตั้งไว้ใน `.env`** เช่น `REAL_WALLET_BALANCE` ถ้าค่าไม่ตรงกับ seed เทสที่เทียบยอดตรงๆ จะ fail
 ---
 
-## 16. Back Office, โปรโมชั่นและคูปอง
+## 16. Payment, Back Office, โปรโมชั่นและคูปอง
 
 สเปกที่เกี่ยวข้อง: [18 Back Office](../specs/18-back-office.md), [17 Promotion และ Coupon](../specs/17-promotion-coupon.md) บัญชีที่ใช้อยู่ใน [test-users.md](test-users.md)
 
 | ไฟล์ | project | ตรวจอะไร |
 |---|---|---|
 | `ui/back-office.spec.ts` | `ui` | BO-001 ลูกค้าไม่เห็นลิงก์ Back office และ `/admin` ขึ้น no access, BO-002 MARKETING เห็น promotions และ coupon runs แต่ไม่เห็น claims, BO-003 ADMIN เห็น claims ด้วย, BO-004 Include/Exclude เป็น multi-select ค้นหาได้และจับคู่แบบ OR, BO-005 ต้องมี Include อย่างน้อยหนึ่งรายการ, BO-006 date picker มีผลเมื่อกด Apply และฟอร์มแยกแท็บ New campaign / Campaigns |
+| `payment/topup.spec.ts` | `payment` | เติมเงินสำเร็จและถูกปฏิเสธ, ส่งซ้ำพร้อมกันได้เงินครั้งเดียว, ยอดไม่ถูกต้อง, provider ล้มเหลวสี่แบบ (รวมตัดบัตรแล้วแต่คำตอบหาย) และการกู้รายการที่ค้าง `PENDING` |
+| `payment/backoff.spec.ts` | `payment` | worker กู้รายการเติมเงินเว้นช่วงนานขึ้นทีละเท่าเมื่อเครือข่ายล่ม และหยุดที่ 10 ครั้ง |
+| `payment/ledger.spec.ts` | `payment` | checkout ซ้ำตัดเงินครั้งเดียว และการแบ่งหน้ารายการเดินบัญชี (ledger) ผูกกับตัวกรอง |
+| `payment/promotions.spec.ts` | `payment` | รอบแจกคูปองรายเดือนตามเวลาไทย, การกระจายส่วนลดลงแต่ละรายการ และ campaign แบบ CODE, AUTO, TIER (สิทธิ์, quote, ส่วนลด, โควตา) |
+| `payment/receipts.spec.ts` | `payment` | เกณฑ์ระดับสมาชิก, การยืนยันรับสินค้า, หมดเวลายืนยัน และการเคลมที่จบด้วยคืนเงินเต็ม คืนบางส่วน หรือปฏิเสธ |
 | `payment/catalog-options.spec.ts` | `payment` | `GET /api/admin/catalog-options`: ลูกค้าได้ 403, staff ค้นด้วยชื่อ เลข Pokédex ชนิด และหมวด item ได้ |
 | `payment/coupon-abuse.spec.ts` | `payment` | พยายามใช้คูปองผิดวิธี: ใช้ก่อน/หลังเวลา, quote หมดอายุหรือใช้ซ้ำ, quote ของตะกร้าอื่น, client กำหนดราคาเอง, รหัสแปลก, ส่วนลดเกินยอด, ปัดเศษและเพดาน, minimum, ข้อยกเว้น, ไม่ซ้อนส่วนลด, limit ต่อบัญชี, แข่งกันใช้สิทธิ์สุดท้าย, checkout ล้มเหลวไม่ตัดสิทธิ์, ลูกค้าสร้าง/เผยแพร่ campaign ไม่ได้, ค่าที่ทำให้ขาดทุนถูกปฏิเสธ, ต้องส่ง version ที่ถูกต้อง และคูปองส่วนตัวใช้ได้ครั้งเดียว |
 
@@ -703,6 +753,8 @@ npm run test:report
 ยังไม่มีเทสสำหรับ `/admin/coupon-plans`, `/admin/membership` และ `/admin/claims` ในระดับ UI เพราะสองหน้าแรกยังไม่ได้ทำ
 
 ## Payment Network and Allure
+
+`network/payment.spec.ts` ไม่อยู่ใน `npm test` ตรวจว่าการค้นสถานะการตัดบัตรกู้ได้หลังเครือข่ายช้าเกิน timeout หรือถูกตัดการเชื่อมต่อ โดยใช้ Toxiproxy รันด้วย `make test-network` หรือคำสั่ง `docker compose` ด้านล่าง
 
 เปิดรายงานล่าสุดด้วย `make allure report` แล้วกด Ctrl+C เพื่อปิดเซิร์ฟเวอร์ ถ้ามีรายงานอยู่แล้วเปิดได้โดยไม่ต้องรันเทสใหม่ หากเริ่มครั้งแรกให้ติดตั้ง dependencies และ Java 21 แล้วเปิด Lab ก่อน จากนั้นรัน
 
@@ -767,4 +819,77 @@ npm run allure:open
 | `PUR-TX-001` | ส่ง checkout เดียวกัน 25 ครั้งพร้อมกัน (มากกว่า pool 10) หักเงินและ stock ครั้งเดียว |
 | `PUR-TX-002` | ทำให้การเขียนขั้นสุดท้ายล้ม แล้วเงิน stock และ inventory ต้องไม่เปลี่ยน |
 
-การแยก Compose project และพอร์ตสำหรับรันทั้งชุด ดู [README](../README.md#แยก-compose-project-สำหรับทดสอบ)
+## 18. สำหรับผู้พัฒนา: รัน Lab ชุดที่สองแยกจากชุดหลัก
+
+QA ที่ใช้ lab ชุดเดียวข้ามหัวข้อนี้ได้ ใช้เมื่อกำลังใช้ stack ค้างไว้และไม่อยากให้เทสที่รีเซ็ตข้อมูลหรือหยุด RabbitMQ ไปกระทบ ให้เปิดอีกชุดด้วยชื่อ project และพอร์ตใหม่ ตัวอย่าง PowerShell:
+
+```powershell
+$env:COMPOSE_PROJECT_NAME='pmtest'
+$env:MYSQL_HOST_PORT='14306'; $env:POKEMART_API_HOST_PORT='14000'; $env:BFF_HOST_PORT='14001'
+$env:SHIPPING_MOCK_HOST_PORT='14002'; $env:PAYMENT_MOCK_HOST_PORT='14004'; $env:KYC_API_HOST_PORT='14005'
+$env:NOTIFICATION_SERVICE_HOST_PORT='14006'; $env:NOTIFICATION_PROVIDER_HOST_PORT='14007'
+$env:WIREMOCK_HOST_PORT='18080'; $env:API_REFERENCE_HOST_PORT='18081'; $env:GRAFANA_HOST_PORT='14300'
+$env:RABBITMQ_HOST_PORT='25672'; $env:RABBITMQ_MANAGEMENT_HOST_PORT='25673'
+# เว็บอยู่พอร์ต 14003 จึงต้องอนุญาต origin นี้ที่ BFF
+$env:AUTH_ALLOWED_ORIGINS='http://localhost:14003,http://localhost:14001'
+docker compose up -d --build
+
+# ให้ชุดทดสอบและเว็บชี้ไปที่พอร์ตใหม่
+$env:MYSQL_PORT='14306'; $env:BFF_BASE_URL='http://localhost:14001'; $env:POKEMART_API_BASE_URL='http://localhost:14000'
+$env:SHIPPING_MOCK_BASE_URL='http://localhost:14002'; $env:PAYMENT_MOCK_BASE_URL='http://localhost:14004'
+$env:KYC_BASE_URL='http://localhost:14005'; $env:NOTIFICATION_SERVICE_BASE_URL='http://localhost:14006'
+$env:NOTIFICATION_PROVIDER_BASE_URL='http://localhost:14007'; $env:WIREMOCK_BASE_URL='http://localhost:18080'
+$env:RABBITMQ_MANAGEMENT_BASE_URL='http://localhost:25673'; $env:GRAFANA_BASE_URL='http://localhost:14300'
+$env:NEXT_PUBLIC_BFF_URL='http://localhost:14001'; $env:BFF_INTERNAL_URL='http://localhost:14001'
+$env:WEB_BASE_URL='http://localhost:14003'
+npm run build:web
+npx --workspace=@pokemart/web next start -p 14003   # เปิดค้างไว้ใน terminal แยก
+```
+
+รันเทสใน terminal ที่ตั้งค่าเดียวกัน เลิกใช้แล้วลบทั้งชุดด้วย `docker compose down -v` ใน terminal ที่ยังตั้ง `COMPOSE_PROJECT_NAME='pmtest'` อยู่
+
+---
+
+## 19. ชุดจำลองระบบล่ม (`test:resilience`)
+
+**จุดประสงค์:** ปิด `pokemart-api` ตัวเดียวขณะที่ BFF ยังทำงาน แล้วตรวจว่า BFF ตอบผิดพลาดอย่างถูกต้อง และกลับมาใช้งานได้เมื่อเปิดใหม่ เทียบคร่าว ๆ ได้กับการ kill pod บน Kubernetes
+
+**ไฟล์:** `tests/testCases/resilience/pokemart-outage.spec.ts`
+
+| เทส | สิ่งที่ตรวจ |
+|---|---|
+| RES-001 | ระหว่างดับ `GET /api/pokemon`, `GET /api/wallet` และ `POST /api/purchases` ตอบ `503 DEPENDENCY_UNAVAILABLE` และ `/ready` ตอบ 503 หลังเปิดใหม่ เงินไม่ถูกหัก และส่ง `purchaseId` เดิมซ้ำได้ 201 |
+
+### รันเทสต์อัตโนมัติ
+
+```bash
+npm run test:resilience     # หรือ make test-resilience
+```
+
+ถ้าพอร์ต MySQL ในเครื่องไม่ใช่ 3306 ให้ตั้ง `MYSQL_PORT` ก่อน (PowerShell: `$env:MYSQL_PORT='4306'`)
+
+### ลองปิดด้วยมือ
+
+```bash
+docker compose kill pokemart-api      # ดับทันที เหมือน process ตาย
+docker compose ps -a pokemart-api     # สถานะต้องเป็น exited
+curl -i http://localhost:4001/ready   # ได้ 503
+docker compose start pokemart-api     # เปิดกลับ
+curl -i http://localhost:4001/ready   # รอสักครู่แล้วได้ 200
+```
+
+คำสั่งอื่นที่ใช้ได้: `stop` (ปิดแบบให้ service เก็บงานก่อน) และ `pause` / `unpause` (ค้าง ไม่ตอบ) สองแบบนี้เทสต์ชุดนี้ยังไม่ได้ตรวจ
+
+### automation สั่งปิดอย่างไร
+
+เทสต์เรียก `containerAction('pokemart-api', 'kill')` จาก `tests/support/utils/notificationLab.ts` ข้างในรันสองคำสั่ง คือหา ID ของ container จาก label ของ Compose แล้วสั่งตาม ID
+
+```bash
+docker ps -a --filter label=com.docker.compose.service=pokemart-api --filter label=com.docker.compose.project=pokemart --format "{{.ID}}"
+docker kill <ID>       # ตอนปิด
+docker start <ID>      # ตอนเปิดกลับ
+```
+
+ชื่อโปรแกรมเปลี่ยนได้ด้วย `CONTAINER_ENGINE` (ค่าเริ่มต้น `docker`) และชื่อ project เปลี่ยนได้ด้วย `COMPOSE_PROJECT_NAME` (ค่าเริ่มต้น `pokemart`)
+
+`afterEach` สั่ง `start` และรอ `/ready` เสมอ แม้เทสต์จะล้มเหลว ถ้าหยุดเทสต์กลางคัน (Ctrl+C) อาจต้อง `docker compose start pokemart-api` เอง และห้ามรันชุดนี้กับระบบที่มีคนอื่นใช้ร่วม

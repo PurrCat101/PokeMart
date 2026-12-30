@@ -17,7 +17,7 @@ Every other document refers to this table. Change a port here first. Inside Comp
 | Payment Mock | 4004 | `PAYMENT_MOCK_HOST_PORT` | PokéMart API, recovery worker | Stripe-style provider simulation. |
 | KYC API | 4005 | `KYC_API_HOST_PORT` | PokéMart API | Internal service with its own data. |
 | MySQL | 3306 in container | `MYSQL_HOST_PORT`, default **4306** | PokéMart API, test setup | Container keeps 3306; test env files use `MYSQL_PORT=4306`. |
-| WireMock | 8080 | `WIREMOCK_HOST_PORT` | Mocked-BFF tests | |
+| WireMock | 8080 | `WIREMOCK_HOST_PORT` | Switch suite on the mock | |
 | API reference (Scalar) | 8081 (container 8080) | `API_REFERENCE_HOST_PORT` | Browser | Renders `specs/openapi.yaml`. Replaces Scalar. |
 | Notification service | 4006 | `NOTIFICATION_SERVICE_HOST_PORT` | Playwright `notifications`, Prometheus | Outbox relay and inbox consumer ([`13-notifications.md`](13-notifications.md)). Serves `/health`, `/ready`, `/metrics`. |
 | Notification provider mock | 4007 | `NOTIFICATION_PROVIDER_HOST_PORT` | Notification service, Playwright `notifications` | Counts what was really sent. `/__test/*` routes are for tests only. |
@@ -140,7 +140,8 @@ The Makefile is the documented entry point for common local workflows. It wraps 
 | `make allure report` | Generate pending results and open Allure, or reopen the existing report (Java 21) |
 | `make allure generate` | Generate the Allure report without opening a browser |
 | `make report` | Open the latest Playwright HTML report |
-| `make test-mocked` | Run contract tests against the WireMock BFF |
+| `make test-switch-mock` | Run the switch suite against WireMock |
+| `make test-switch-real` | Run the same suite against the real BFF |
 | `make test-api` | Run endpoint-level API validation tests against the selected real target |
 | `make test-purchase-retry` | Verify purchase ID retry and duplicate behavior against the real BFF |
 | `make test-e2e` | Run end-to-end business flows against the real BFF and services |
@@ -164,7 +165,8 @@ Commands may be added progressively. Do not expose a command as ready until its 
 
 ```bash
 make up
-make test-mocked
+make test-switch-mock
+make test-switch-real
 make test-api
 make test-purchase-retry
 make test-e2e

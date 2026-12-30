@@ -1,0 +1,27 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/purchases",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.pokemonId == 999999)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 404,
+    "jsonBody": {
+      "error": {
+        "code": "POKEMON_NOT_FOUND",
+        "message": "Pokémon not found",
+        "requestId": "wiremock-request",
+        "retryable": false,
+        "details": []
+      }
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

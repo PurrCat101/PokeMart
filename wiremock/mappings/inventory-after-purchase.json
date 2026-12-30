@@ -1,0 +1,25 @@
+{
+  "scenarioName": "purchase",
+  "requiredScenarioState": "Bought",
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "items": [
+        {
+          "pokemon": {
+            "id": 1,
+            "name": "bulbasaur"
+          },
+          "quantity": 1
+        }
+      ]
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

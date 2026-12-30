@@ -1,0 +1,20 @@
+{
+  "scenarioName": "purchase",
+  "requiredScenarioState": "Bought",
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/wallet"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "wallet": {
+        "userId": "lab-user-001",
+        "balance": 9700
+      }
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

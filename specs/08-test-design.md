@@ -4,7 +4,7 @@
 
 This design covers the public BFF contract in [`openapi.yaml`](./openapi.yaml) and the internal service contract in [`pokemart-openapi.yaml`](./pokemart-openapi.yaml), with business rules from [`03-api-contract.md`](./03-api-contract.md) and service-specific rules from [`03c-pokemart-api.md`](./03c-pokemart-api.md). The `api` project targets the BFF; the `pokeapi` project targets the internal service directly. They are reported separately.
 
-The WireMock project replaces the BFF and checks configured public response fixtures. It does not execute BFF validation, upstream error mapping, or PokéMart API business logic. The `X-WireMock-Scenario` header selects a fixture; it is test control, not a public API input.
+The `switch-mock` project replaces the BFF with WireMock and runs the same spec file as `switch-real` (`SWITCH-001`–`004`, see `04-testing.md` section 9). A mock pass does not execute BFF validation, upstream error mapping, or PokéMart API business logic.
 
 Test configuration comes from `TEST_ENV` and `tests/configs/.env.<environment>`. Before any real-system project starts, a shared setup project resets only the configured test user's wallet and selected Pokémon listing (price, stock, active) to configured baseline values and deletes that user's inventory row for that Pokémon. State-mutating cases require an isolated test database and run with one worker. Tests snapshot and restore wallet, stock, and inventory, and delete purchases they create. Purchase history and the Docker volume are not reset.
 
@@ -38,7 +38,6 @@ The public BFF maps internal response DTOs: catalog pages use `totalCount/page/i
 | E2E-PUR-003 | Snapshot DB; concurrently submit the same valid purchase ID twice | Exactly one 201 and one 409 `PURCHASE_DUPLICATE`; only one purchase and one set of side effects; restore and delete | `tests/testCases/purchases/concurrency.spec.ts` |
 | INT-CHECKOUT-001–013 | `POST /pokemart/v1/checkouts` against the real service and MySQL: a two-line bag commits together under one `checkoutId`; stock, funds-against-total and KYC failures roll the whole bag back and leave no `checkouts` row; same `checkoutId` and bag (any line order) replays the stored 201 with `Idempotent-Replayed: true`; same id with another bag is 409 `CHECKOUT_ID_CONFLICT`; invalid bags are 400 with `lines[i]` fields; two bags in opposite order both commit; two identical requests at once commit once and replay; a rejected id is reusable; a KYC failure on line 2 beats a stock failure on line 1 (phase order); a Pokémon plus an item commit together; 21 lines are 400 and exactly 20 lines commit | Nothing is written on any rejection; replays never charge twice; state restored by `checkout_id` | `tests/testCases/PokeAPI/checkouts/create.spec.ts` (needs MySQL and the KYC service) |
 | BFF-CHECKOUT-001–006 | `POST /api/checkouts` through the public BFF against the real service and MySQL: a two-line bag returns the public DTO (`checkoutId`, `purchases[]` with `purchaseId`/`pokemon`/`pricing`, no internal field names) and each line reads back with its `checkoutId`; a retry keeps the `Idempotent-Replayed: true` header; same id with another bag is a public 409 `CHECKOUT_ID_CONFLICT` with `retryable: false`; a failing second line rolls the bag back; no or forged token is 401 before the service is called; bad `checkoutId`, empty or 21 lines, unknown field, non-JSON (415) and broken JSON (400 `INVALID_JSON`) are rejected at the BFF | Public error envelope and request id on every rejection; nothing is written on any rejection; state restored by `checkout_id` | `tests/testCases/e2e/checkout.spec.ts` |
-| MOCK-END-005 | `POST /api/checkouts` in WireMock: a committed two-line bag (Pokémon and item) returns the exact public body, and scenario `checkout-replayed` adds `Idempotent-Replayed: true`; the dependency-outage sweep (`MOCK-END-004`) includes this route | Exact 201 bodies; replay header present only on the replay scenario; 503 envelope on outage | `tests/testCases/mocked-bff/endpoints.spec.ts`; mappings `wiremock/mappings/checkout-success.json`, `checkout-replayed.json` |
 | UI-BAG-001–002 | Real browser, BFF, service and MySQL, nothing stubbed: two Pokémon in the bag are bought together (two receipts under one `checkoutId`, one charge for the bag total, both lines in the orders list); when the second line sells out before the shopper pays, the order is not placed, nothing is charged, the affordable first line is not bought either, the `checkoutId` stays free and both lines stay in the bag | Wallet and stock equal the database truth after each case; state restored by `checkout_id` | `tests/testCases/ui/checkout-bag.spec.ts` |
 | RACE-006a–e | Concurrent checkouts as `RACE-001`–`004` are for purchases: level-0 checkouts are all 403 and change nothing; two bags that one balance can cover once give one 201 and one 422 `INSUFFICIENT_FUNDS`; checkouts beyond the stock sell exactly the stock and refuse the rest with 409; the same `checkoutId` sent three times commits once and replays twice; a checkout racing single purchases for one wallet never overdraws it | Wallet, stock and inventory agree with the number of successes | `tests/testCases/kyc/concurrency-safety.spec.ts` |
 | SHIP-018–019 | A two-line checkout creates one shipment per line, each `PENDING` then `LABEL_CREATED` with its own tracking number; with the provider down the order still commits, both lines go to `RETRY_WAIT`, and both recover without a new checkout | One shipment row and one provider shipment per purchase line | `tests/testCases/shipping/shipping.spec.ts` (scenarios 18 and 19; stop the `shipping-worker` container while running this project, because it sweeps the same table as the test's own worker) |
@@ -78,40 +77,36 @@ There is no documented maximum for Pokémon IDs, so no artificial upper-bound te
 
 ## 6. Error-code coverage matrix
 
-“Real API” means the test calls the real BFF and PokéMart API. “WireMock fixture” means the configured public response was selected with `X-WireMock-Scenario`; it does not prove that real BFF logic maps that failure correctly.
+“Real API” means the test calls the real BFF and PokéMart API.
 
 | Endpoint | Trigger | HTTP / code | Case reference | Status |
 |---|---|---|---|---|
 | `GET /api/pokemon` | Invalid pagination | 400 `VALIDATION_ERROR` | `CAT-VAL-001`–`011` | Covered — real API |
-| `GET /api/pokemon` | Unknown query | 400 `UNKNOWN_QUERY_PARAMETER` | `CAT-VAL-012`, `MOCK-ERR-002` | Covered — real API and fixture |
-| `GET /api/pokemon` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
+| `GET /api/pokemon` | Unknown query | 400 `UNKNOWN_QUERY_PARAMETER` | `CAT-VAL-012` | Covered — real API |
+| `GET /api/pokemon` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
 | `GET /api/pokemon/{id}` | Malformed ID | 400 `VALIDATION_ERROR` | `CAT-VAL-PATH` | Covered — real API |
-| `GET /api/pokemon/{id}` | Valid nonexistent ID | 404 `POKEMON_NOT_FOUND` | `CAT-ERR-404`, `MOCK-ERR-006` | Covered — real API and fixture |
-| `GET /api/pokemon/{id}` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
-| `GET /api/wallet` | Configured user missing | 404 `USER_NOT_FOUND` | `MOCK-ERR-007` | Fixture only; real missing-user case not run |
-| `GET /api/wallet` | Upstream unavailable / unexpected BFF failure | 503 `DEPENDENCY_UNAVAILABLE` / 500 `INTERNAL_ERROR` | `MOCK-END-004`, `MOCK-ERR-015` | Fixtures only; real failure mapping not run |
-| `GET /api/inventory` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
+| `GET /api/pokemon/{id}` | Valid nonexistent ID | 404 `POKEMON_NOT_FOUND` | `CAT-ERR-404` | Covered — real API |
+| `GET /api/pokemon/{id}` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
+| `GET /api/wallet` | Configured user missing | 404 `USER_NOT_FOUND` | — | Not covered on the BFF |
+| `GET /api/wallet` | Upstream unavailable / unexpected BFF failure | 503 `DEPENDENCY_UNAVAILABLE` / 500 `INTERNAL_ERROR` | — | Not covered |
+| `GET /api/inventory` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
 | `GET /api/purchases` | Invalid pagination | 400 `VALIDATION_ERROR` | `PUR-VAL-PAGE-001` | Covered — real API |
-| `GET /api/purchases` | Unknown query | 400 `UNKNOWN_QUERY_PARAMETER` | `PUR-API-READ-005`, `MOCK-ERR-002` | Covered — real API and fixture |
-| `GET /api/purchases` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
-| `POST /api/purchases` | Invalid properties or non-object JSON | 400 `VALIDATION_ERROR` | `PUR-VAL-001`–`017`, `MOCK-ERR-001`, `MOCK-ERR-005` | Covered — real API and fixture |
-| `POST /api/purchases` | Malformed JSON | 400 `INVALID_JSON` | `PUR-VAL-018`, `MOCK-ERR-003` | Covered — real API and fixture |
-| `POST /api/purchases` | Pokémon missing | 404 `POKEMON_NOT_FOUND` | `PUR-BIZ-001`, `E2E-PUR-002`, `MOCK-ERR-009` | Covered — real API and fixture |
-| `POST /api/purchases` | Already committed purchase ID | 409 `PURCHASE_DUPLICATE` | `E2E-PUR-002`–`003`, `MOCK-ERR-013` | Covered — real API and fixture |
-| `POST /api/purchases` | Listing inactive | 409 `POKEMON_NOT_FOR_SALE` | `PUR-BIZ-002`, `MOCK-ERR-010` | Covered — real API and fixture |
-| `POST /api/purchases` | Insufficient stock | 409 `INSUFFICIENT_STOCK` | `PUR-BIZ-003`, `PUR-API-001`, `MOCK-ERR-011` | Covered — real API and fixture |
-| `POST /api/purchases` | Insufficient funds | 422 `INSUFFICIENT_FUNDS` | `PUR-BIZ-004`, `MOCK-ERR-012` | Covered — real API and fixture |
-| `POST /api/purchases` | Unsupported content type | 415 `UNSUPPORTED_MEDIA_TYPE` | `PUR-VAL-019`, `MOCK-ERR-004` | Covered — real API and fixture |
-| `POST /api/purchases` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
+| `GET /api/purchases` | Unknown query | 400 `UNKNOWN_QUERY_PARAMETER` | `PUR-API-READ-005` | Covered — real API |
+| `GET /api/purchases` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
+| `POST /api/purchases` | Invalid properties or non-object JSON | 400 `VALIDATION_ERROR` | `PUR-VAL-001`–`017` | Covered — real API |
+| `POST /api/purchases` | Malformed JSON | 400 `INVALID_JSON` | `PUR-VAL-018` | Covered — real API |
+| `POST /api/purchases` | Pokémon missing | 404 `POKEMON_NOT_FOUND` | `PUR-BIZ-001`, `E2E-PUR-002` | Covered — real API |
+| `POST /api/purchases` | Already committed purchase ID | 409 `PURCHASE_DUPLICATE` | `E2E-PUR-002`–`003` | Covered — real API |
+| `POST /api/purchases` | Listing inactive | 409 `POKEMON_NOT_FOR_SALE` | `PUR-BIZ-002` | Covered — real API |
+| `POST /api/purchases` | Insufficient stock | 409 `INSUFFICIENT_STOCK` | `PUR-BIZ-003`, `PUR-API-001` | Covered — real API |
+| `POST /api/purchases` | Insufficient funds | 422 `INSUFFICIENT_FUNDS` | `PUR-BIZ-004` | Covered — real API |
+| `POST /api/purchases` | Unsupported content type | 415 `UNSUPPORTED_MEDIA_TYPE` | `PUR-VAL-019` | Covered — real API |
+| `POST /api/purchases` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
 | `GET /api/purchases/{id}` | Malformed UUID | 400 `VALIDATION_ERROR` | `PUR-API-PATH` | Covered — real API |
-| `GET /api/purchases/{id}` | Valid but nonexistent UUID | 404 `PURCHASE_NOT_FOUND` | `PUR-API-PATH`, `MOCK-ERR-008` | Covered — real API and fixture |
-| `GET /api/purchases/{id}` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | `MOCK-END-004` | Fixture covered; real failure mapping not run |
+| `GET /api/purchases/{id}` | Valid but nonexistent UUID | 404 `PURCHASE_NOT_FOUND` | `PUR-API-PATH` | Covered — real API |
+| `GET /api/purchases/{id}` | Upstream unavailable | 503 `DEPENDENCY_UNAVAILABLE` | — | Not covered |
 
-Additional BFF-generated codes are `DEPENDENCY_UNAVAILABLE` and `INTERNAL_ERROR`; their fixture responses are checked exactly. The readiness 503 is intentionally a health-check body (`status/checks`), not the public API error envelope.
-
-### WireMock case identifiers
-
-The aggregate tests in `tests/testCases/mocked-bff/contract.spec.ts` map scenario rows to `MOCK-ERR-001`–`015` in the matrix order below: catalog validation, unknown query, malformed JSON, unsupported media, non-object JSON, catalog Pokémon not found, user not found, purchase not found, Pokémon missing during purchase, not for sale, insufficient stock, insufficient funds, committed duplicate, dependency unavailable, internal error. The endpoint fixtures are checked by `tests/testCases/mocked-bff/endpoints.spec.ts`: `MOCK-END-001` success responses, `MOCK-END-002` empty responses, `MOCK-END-003` readiness failure, and `MOCK-END-004` dependency failure on every public business route, `MOCK-END-005` the checkout success and replay responses.
+Additional BFF-generated codes are `DEPENDENCY_UNAVAILABLE` and `INTERNAL_ERROR`; no current test produces them. The readiness 503 is intentionally a health-check body (`status/checks`), not the public API error envelope.
 
 ## 7. Detailed case expectations
 
@@ -125,11 +120,13 @@ The aggregate tests in `tests/testCases/mocked-bff/contract.spec.ts` map scenari
 | Purchase commit and duplicate | Snapshot initial state; POST valid body; inspect detail/history/wallet/inventory/catalog; POST committed ID again | 201 with `Location`; exact public DTO; one commit; duplicate 409 | Restore state and remove created purchase in `finally` | P1 |
 | Concurrent duplicate | Same purchase ID and request sent concurrently | Exactly `[201, 409]`; duplicate error exact; one stored row and one set of changes | Restore state and remove created purchase in `finally` | P1 |
 | Correlation / identity | Supply valid, missing, malformed request IDs and client `X-User-Id` alongside a bearer token | Echo or generate valid request ID; token subject determines identity regardless of `X-User-Id` | Read-only | P1 |
-| Mocked contract response | Call route with scenario selector and representative request, including JSON/media cases | Exact fixture status, content type, request ID, full envelope/body | No real BFF or database involved | P2 |
+| Switch demo | `SWITCH-001`–`004` against the mock and the real BFF | Same assertions pass on both targets | Mock: scenario reset. Real: database baseline reset | P2 |
 
 ## 8. Traceability, execution, and gaps
 
 ### Executed results
+
+The `MOCK-*` WireMock contract suite was removed on 2026-12-30 and replaced by `SWITCH-001`–`004`, which passed 4/4 on both `switch-mock` and `switch-real` that day. The table below is the earlier historical run.
 
 | Track | Executed command | Result |
 |---|---|---|
@@ -144,15 +141,15 @@ The full run confirms each project executes only its intended target. In particu
 
 The OpenAPI documents now enumerate error codes by operation, require and define the error `details` field, and declare `X-Request-Id` on every response. These contract improvements do not close runtime coverage gaps:
 
-1. **Real upstream-failure mapping is not executed.** WireMock fixtures prove only the fixtures' response bodies. No isolated fault-injection profile currently demonstrates connection refusal, timeout, upstream 5xx, malformed upstream payload, or the BFF's 500 behavior.
-2. **Public BFF wallet `USER_NOT_FOUND` is fixture-only.** Internal API tests exercise this error with a non-existent user, but the configured public BFF identity has a wallet.
+1. **Upstream-failure mapping is only partly tested.** `RES-001` (`resilience/pokemart-outage.spec.ts`) kills `pokemart-api` and checks `503 DEPENDENCY_UNAVAILABLE`, `/ready` 503, and recovery. Timeout, upstream 5xx, malformed upstream payload, and the BFF's 500 behavior are still untested.
+2. **Public BFF wallet `USER_NOT_FOUND` is not tested.** Internal API tests exercise this error with a non-existent user, but the configured public BFF identity has a wallet.
 3. **Internal database fault modes remain untested.** MySQL outage, schema-uninitialized readiness (`/ready` 503), and unexpected service exception (`500 INTERNAL_ERROR`) require an isolated fault-injection profile.
 4. **No shared-service shutdown is performed for fault tests.** Tests must not stop the API container when using a shared environment; add test-only fault injection or a dedicated isolated stack before claiming fault-path coverage.
 5. **Authentication is lab-grade only.** JWTs protect user-owned endpoints, but production still needs secret management, TLS, and rate limiting. Refresh and revocation are covered by AUTH-RF tests (`14-auth-sessions.md`). Keep the internal API private.
 
 ### Coverage summary
 
-The nine public BFF route/method combinations counted before the checkout endpoint, plus `POST /api/checkouts` (`MOCK-END-005`), have at least one exact success response assertion in the WireMock suite, and every one of the 14 public error codes used by the current BFF/service error contracts is represented by an exact fixture assertion (`CHECKOUT_ID_CONFLICT` is the 14th, added with the checkout endpoint; it is also covered against the real service by `INT-CHECKOUT-005`). The direct `pokeapi` project now covers the nine internal route/method combinations counted before the checkout endpoint, plus `POST /pokemart/v1/checkouts` (`INT-CHECKOUT-001`–`013`), business errors, transactional retries, and concurrency, but not database fault paths. The mock track's 503/500 results are fixture coverage only. Do not describe this as complete upstream fault-mapping or dependency-failure coverage until the open items below are resolved.
+`CHECKOUT_ID_CONFLICT` is covered against the real service by `INT-CHECKOUT-005`. The direct `pokeapi` project now covers the nine internal route/method combinations counted before the checkout endpoint, plus `POST /pokemart/v1/checkouts` (`INT-CHECKOUT-001`–`013`), business errors, transactional retries, and concurrency, but not database fault paths. Do not describe this as complete upstream fault-mapping or dependency-failure coverage until the open items below are resolved.
 
 ## 9. Internal PokéMart API direct coverage
 
@@ -187,7 +184,7 @@ Internal API error-code coverage (excluding fault-only codes):
 | `INSUFFICIENT_STOCK` | Quantity exceeds stock, including valid maximum quantity 99 | `purchases/create.spec.ts` |
 | `INSUFFICIENT_FUNDS` | Wallet set to zero; same ID retried after restoration | `purchases/create.spec.ts`, `purchases/retry.spec.ts` |
 | `PURCHASE_DUPLICATE` | Committed ID reused; concurrent same-ID submissions | `purchases/create.spec.ts`, `purchases/concurrency.spec.ts` |
-| `CHECKOUT_ID_CONFLICT` | Committed `checkoutId` reused with a different bag | `PokeAPI/checkouts/create.spec.ts` (`INT-CHECKOUT-005`); `mocked-bff/contract.spec.ts` (`checkout-id-conflict`) |
+| `CHECKOUT_ID_CONFLICT` | Committed `checkoutId` reused with a different bag | `PokeAPI/checkouts/create.spec.ts` (`INT-CHECKOUT-005`) |
 | `DEPENDENCY_UNAVAILABLE` | MySQL request failure | Not run; requires isolated DB fault injection |
 | `INTERNAL_ERROR` | Unexpected service exception | Not run; requires safe fault injection |
 
@@ -196,9 +193,9 @@ The project uses one worker. Mutating cases snapshot and restore wallet/stock/in
 ### Remaining completion gaps
 
 1. Add an isolated, test-only fault-injection mechanism for MySQL request outage, `/ready` unavailable/uninitialized responses, and unexpected internal exceptions; do not stop a shared API or database.
-2. Exercise the BFF's real upstream mapping for connection refusal, timeout, upstream 5xx, and malformed upstream response separately from WireMock's configured fixtures.
+2. Exercise the BFF's real upstream mapping for connection refusal, timeout, upstream 5xx, and malformed upstream response with isolated fault injection.
 3. Add a service-to-service identity and production-grade token lifecycle controls before exposing the internal API beyond its trusted Compose network.
-4. Keep public BFF, internal API, and WireMock reports separate; passing one layer is not evidence for another layer's behavior.
+4. Keep public BFF, internal API, and `switch-mock` reports separate; passing one layer is not evidence for another layer's behavior.
 
 ## 10. KYC coverage
 

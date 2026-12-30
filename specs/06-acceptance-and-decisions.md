@@ -35,14 +35,14 @@
 - Tests do not depend on execution order or accidentally mutate baseline data.
 
 ### Automation
-- Playwright cases are kept in separate WireMock, API-validation, purchase, and E2E suites; test files are not shared across targets.
+- Playwright cases are grouped by purpose. Only `switch/` is shared between the mock and the real system.
 - Real-target purchase cases exercise the BFF, PokéMart API, MySQL, and persisted side effects.
-- WireMock-only mapping-integrity tests verify mock setup and mock-specific response scenarios.
+- The switch suite passes on both `switch-mock` and `switch-real` with no change to the test file.
 - Assertions are readable and failures are diagnosable.
 - Test structure follows the team's Playwright conventions once supplied.
 
 ### Functional test strategy
-- Separate WireMock and real-system suites cover the contract and behavior relevant to each target; mock and real results are not presented as equivalent coverage.
+- Mock and real results are reported separately; a mock pass is not presented as proof of the real system.
 - The purchase-retry test verifies retry and duplicate behavior against the real service and checks persistence side effects.
 - `TEST_ENV=test|sit` selects environment URLs and test data without changing suite structure or test cases.
 - Test data is deterministic, isolated, repeatable, and independent of execution order.

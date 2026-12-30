@@ -1,12 +1,16 @@
-.PHONY: notifications-reset help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-notifications test-notifications-naive test-observability test-mocked test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
+.PHONY: notifications-reset help install build build-images lint up down ps logs docs swagger test test-all test-kyc test-items test-notifications test-notifications-naive test-observability test-switch-mock test-switch-real test-resilience test-api test-pokeapi test-purchase-retry test-e2e db-seed db-migrate db-status db-adopt db-reset fresh observe
 
 # Container engine: Docker (Docker Desktop on Windows). Compose runs through the `docker compose` plugin.
 COMPOSE ?= docker compose
 
 # Call npm.cmd, not `npm`: GNU make (msys) finds the extensionless `npm` bash script first, and its shebang
 # launches WSL bash ("execvpe(/bin/bash) failed"). npm.cmd is the real Windows launcher.
+ifeq ($(OS),Windows_NT)
 NPM ?= npm.cmd
-.PHONY: report allure test-payment test-network test-shipping
+else
+NPM ?= npm
+endif
+.PHONY: report allure test-payment test-network test-shipping test-ui
 
 
 help: ## Show available local-lab commands (db-reset deletes local data)
@@ -105,6 +109,9 @@ report: ## Open the latest Playwright HTML report
 	$(NPM) run test:report
 endif
 
+test-ui: ## Web UI tests (Playwright starts the web app if it is not running)
+	$(NPM) run test:ui
+
 test-payment: ## Run payment and recovery tests
 	$(NPM) run test:payment
 
@@ -120,8 +127,14 @@ test-all: ## Lint, build, start the stack, run the whole Playwright suite, then 
 test-observability: ## Metrics tests; log and Grafana tests run only if `make observe` is up
 	$(NPM) run test:observability
 
-test-mocked: ## Run contract tests against WireMock
-	$(NPM) run test:mocked
+test-resilience: ## Kill pokemart-api, check the BFF answers 503, then start it again
+	$(NPM) run test:resilience
+
+test-switch-mock: ## Run the switch demo against WireMock
+	$(NPM) run test:switch:mock
+
+test-switch-real: ## Run the same switch demo against the real BFF
+	$(NPM) run test:switch:real
 
 test-api: ## Run API-validation tests against the real BFF
 	$(NPM) run test:api

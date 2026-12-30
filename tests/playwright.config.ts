@@ -29,9 +29,23 @@ export default defineConfig({
       testMatch: ['setup/**/*.setup.ts'],
     },
     {
-      name: 'wiremock',
-      testMatch: /mocked-bff\/.*\.spec\.ts/,
+      // Kills a real container and starts it again. Needs the Docker stack.
+      name: 'resilience',
+      testMatch: ['resilience/**/*.spec.ts'],
+      dependencies: ['real-state-setup'],
+      use: { baseURL: testConfig.bffBaseUrl },
+    },
+    {
+      // Switch demo: one spec file, two targets. The mock needs only the WireMock container.
+      name: 'switch-mock',
+      testMatch: ['switch/**/*.spec.ts'],
       use: { baseURL: testConfig.wiremockBaseUrl },
+    },
+    {
+      name: 'switch-real',
+      testMatch: ['switch/**/*.spec.ts'],
+      dependencies: ['real-state-setup'],
+      use: { baseURL: testConfig.bffBaseUrl },
     },
     {
       name: 'payment',

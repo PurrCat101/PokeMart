@@ -15,7 +15,7 @@
 - **MySQL** เก็บข้อมูลร้าน (Pokémon และ item), wallet/top-up, inventory, purchase และสถานะ/งาน shipment ของทั้ง Pokémon และ item ที่ต้อง retry (ข้อมูล KYC อยู่ใน KYC API ไม่ใช่ MySQL)
 - **Payment Mock** จำลอง PaymentIntent สำหรับ top-up แบบ idempotent โดยไม่มีเงินจริงเคลื่อนย้าย
 - **Shipping Mock** เป็น HTTP service จำลองผู้ให้บริการขนส่งภายนอก; **Shipping Worker** ทำ batch/retry แยกจาก request ของผู้ซื้อ
-- **WireMock** ใช้จำลอง BFF สำหรับ contract tests เท่านั้น การทดสอบ integration จริงต้องเรียก BFF และ service จริง
+- **WireMock** ใช้จำลอง BFF ให้เขียนเทสต์ล่วงหน้าได้ แล้วรันไฟล์เดิมกับระบบจริง การทดสอบ integration จริงต้องเรียก BFF และ service จริง
 - การทดสอบและการเริ่มระบบไม่ควรต้องเรียก PokéAPI แบบ live
 
 ## ความต้องการก่อนเริ่ม
@@ -52,7 +52,7 @@ Invoke-RestMethod http://localhost:4000/ready
 | Public BFF | `http://localhost:4001` | [`specs/openapi.yaml`](specs/openapi.yaml) |
 | Internal PokéMart API | `http://localhost:4000` | [`specs/pokemart-openapi.yaml`](specs/pokemart-openapi.yaml) |
 | Scalar API reference | `http://localhost:8081` | เลือกดู BFF public API, PokéMart internal API, KYC, Payment mock และ Shipping mock จากเมนูด้านซ้าย |
-| WireMock | `http://localhost:8080` | Mappings ใน `wiremock/mappings/` สำหรับ mocked-BFF suite |
+| WireMock | `http://localhost:8080` | Mappings ใน `wiremock/mappings/` สำหรับชุด `switch-mock` |
 | Shipping Mock | host port ที่กำหนดใน Compose | [`shipping-mock-openapi.yaml`](shipping-mock-openapi.yaml) และ [`10-shipping-integration.md`](10-shipping-integration.md) |
 
 **สถานะ API docs:** ใช้ Scalar แทน Scalar UI; Compose mount ไฟล์ OpenAPI ทั้งห้าไฟล์ที่ `/docs` และ Scalar สร้างรายการให้อัตโนมัติ (`make docs` แสดง URL)
@@ -78,14 +78,15 @@ Internal service ใช้ endpoints ที่สอดคล้องกัน�
 ```powershell
 npm run build
 npm test
-npm run test:mocked
+npm run test:switch:mock
+npm run test:switch:real
 npm run test:api
 npm run test:purchase-retry
 npm run test:e2e
 ```
 
-- Test cases แยกตามหน้าที่และ target: `tests/testCases/mocked-bff/`, `pokemon/`, `purchases/` และ `e2e/`; ไม่แชร์ไฟล์ scenario ระหว่าง WireMock กับระบบจริง
-- `test:mocked` รันเฉพาะ WireMock scenarios และตรวจ mock mappings
+- Test cases แยกตามหน้าที่: `tests/testCases/switch/`, `pokemon/`, `purchases/` และ `e2e/` โดย `switch/` เป็นชุดเดียวที่รันได้ทั้ง WireMock และระบบจริง
+- `test:switch:mock` รันชุด `switch/` กับ WireMock ส่วน `test:switch:real` รันไฟล์เดียวกันกับ BFF จริง
 - `test:api` รัน API validation กับ BFF จริง
 - `test:purchase-retry` และ `test:e2e` รัน flow จริง รวมการตรวจผลกระทบต่อ state และต้อง start Compose
 - เลือก URL และ test data ด้วย `TEST_ENV` (`test` เป็นค่าเริ่มต้น หรือ `sit`) ผ่าน `tests/configs/.env.test` และ `.env.sit` เช่น `$env:TEST_ENV='sit'; npm test` ใน PowerShell
@@ -107,9 +108,9 @@ npm run test:e2e
 
 ### WireMock
 
-- มี success mappings สำหรับ public endpoints รวม health/readiness และ error scenario mappings สำหรับ error codes ใน contract
-- `contract.spec.ts` ตรวจ shape/status/error envelope และ reset request journal ก่อนแต่ละ test
-- Error mappings ใช้ `X-WireMock-Scenario` เป็น selector สำหรับ mocked tests เท่านั้น ไม่ใช่ header ของ public API
+- ชุดเดโมสลับเป้าหมาย: ไฟล์ `tests/testCases/switch/purchase.spec.ts` ไฟล์เดียว รันกับ WireMock (`test:switch:mock`) และ BFF จริง (`test:switch:real`)
+- mapping จำสถานะก่อนและหลังซื้อด้วย WireMock scenario และส่ง `purchaseId` ที่เทสต์ส่งมากลับไป
+- วิธีทำและข้อจำกัดอยู่ใน [`04-testing.md`](04-testing.md) §9
 
 ### Identity
 
