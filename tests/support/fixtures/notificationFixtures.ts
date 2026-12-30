@@ -14,7 +14,9 @@ type NotificationFixtures = {
 
 export const test = base.extend<NotificationFixtures>({
   provider: async ({ playwright, database }, use) => {
-    const context: APIRequestContext = await playwright.request.newContext({ baseURL: testConfig.notificationProviderBaseUrl });
+    const context: APIRequestContext = await playwright.request.newContext({
+      baseURL: testConfig.notificationProviderBaseUrl,
+    });
     const provider = new NotificationProviderService(context);
     try {
       await provider.reset();
