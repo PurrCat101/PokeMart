@@ -2,7 +2,7 @@
 
 ## 1. Purpose and boundary
 
-Add a fictional third-party Shipping Provider to PokéMart so the lab can exercise HTTP integration, persistence, retries, batch workers, idempotency, recovery, and observability. The provider is represented by a **real Node.js + Express HTTP mock service in Docker Compose**. Do not use WireMock for this integration; WireMock remains available for the existing mocked-BFF contract suite.
+Add a fictional third-party Shipping Provider to PokéMart so the lab can exercise HTTP integration, persistence, retries, batch workers, idempotency, recovery, and observability. The provider is represented by a **real Node.js + Express HTTP mock service in Docker Compose**. Do not use WireMock for this integration; WireMock remains available for the switch suite.
 
 Both Pokémon and item purchases are shipped. Both kinds share the `shipments` table (see section 4) and the same worker processes them. PokéMart owns purchases, shipment state, retry scheduling, and recovery. The provider owns only its simulated shipment records and responses. The mock is replaceable: changing `SHIPPING_BASE_URL` must not require changes to purchase business logic.
 
@@ -212,7 +212,7 @@ Configuration (example names; all values validated on startup):
 
 ## 8. Playwright automation scope
 
-Create a dedicated real-system shipping suite; do not place these cases under WireMock-only tests. Test through the public BFF, and verify MySQL and the mock's test journal where appropriate.
+Create a dedicated real-system shipping suite; do not place these cases under mock-only tests. Test through the public BFF, and verify MySQL and the mock's test journal where appropriate.
 
 Minimum scenarios:
 1. Purchase succeeds; delivery is initially `WAITING_FOR_SHIPMENT`, then becomes `LABEL_CREATED` with a tracking number after the worker succeeds.

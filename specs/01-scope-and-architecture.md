@@ -28,9 +28,9 @@ Learning goals:
 - A Stripe-style Payment Mock for wallet top-ups with idempotency and recovery of uncertain charges ([`11-payment-integration.md`](11-payment-integration.md)). No real money moves.
 - An internal KYC API service with three verification levels (0, 1, 2) that gates every purchase, an identity-verification submission flow with a review status, and per-case test accounts ([`12-kyc.md`](12-kyc.md)).
 - Versioned Pokémon reference data based on https://github.com/PokeAPI/api-data.
-- WireMock for mocked-BFF contract tests and selected external dependencies.
+- WireMock for write-first tests that later run against the real BFF and selected external dependencies.
 - Docker Compose, schema/seed scripts, OpenAPI specifications, and the Scalar API reference for browsing them.
-- Separate mocked-BFF and real-system test runs.
+- Run the same switch spec file against the mock and the real system, and report the two runs separately.
 - Deterministic test-data setup, cleanup, and reset workflows suitable for repeatable functional tests and future performance runs.
 - Basic structured application logs and health/readiness endpoints from the first implementation.
 - Local demo email/password login with hashed credentials and short-lived JWTs for user-owned API resources.
@@ -47,11 +47,11 @@ Learning goals:
 
 ## 4. High-level architecture
 
-### Track A — WireMock contract suite
+### Track A — Write first against WireMock
 
 `Playwright Test -> WireMock (mock BFF)`
 
-Purpose: run WireMock-specific contract scenarios, validating request/response shape, query parameters, status codes, and error contracts against configured mock responses. Dedicated WireMock-only tests also verify mapping completeness.
+Purpose: write and run tests before the backend is ready. The same spec file (`tests/testCases/switch/`) then runs against the real BFF without edits (`04-testing.md` section 9).
 
 Limitation: tests against a mock prove behavior against configured mappings, not the real BFF implementation, downstream mapping, persistence, or business logic. Results must not be reported as equivalent to real-system coverage.
 
@@ -93,7 +93,7 @@ The purchase transaction records a pending shipment in MySQL. The worker sends i
 - Playwright Test with `APIRequestContext`
 - Express + TypeScript for BFF and PokéMart API
 - MySQL 8.x with a pinned image tag
-- WireMock with a pinned image tag for existing mocked-BFF tests
+- WireMock with a pinned image tag for the switch suite
 - Node.js + Express Shipping Mock in its own Docker Compose service
 - Scalar API reference (`scalarapi/api-reference`, pinned tag) rendering the BFF, PokéMart, KYC, Payment, and Shipping OpenAPI files
 - Docker Compose

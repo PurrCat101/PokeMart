@@ -1,6 +1,6 @@
 name: CI
 
-# Fast checks that need no database: typecheck, lint, and the WireMock contract tests.
+# Fast checks that need no database: typecheck, lint, and the switch demo against WireMock.
 # The `integration` job then starts the real stack (MySQL, Liquibase, API, BFF, KYC, payment and
 # shipping mocks, shipping worker, web) with Docker Compose and runs every suite that needs it.
 
@@ -62,10 +62,10 @@ jobs:
           done
           docker logs wiremock
           exit 1
-      - name: Run WireMock contract tests
+      - name: Run the switch demo against WireMock
         env:
           WEB_BASE_URL: http://localhost:4003 # tells Playwright not to start the web app
-        run: npm run test:mocked
+        run: npm run test:switch:mock
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -210,6 +210,7 @@ jobs:
           npm run test:api
           npm run test:pokeapi
           npm run test:e2e
+          npm run test:switch:real
       - name: KYC and item suites (API and browser)
         if: ${{ !cancelled() }}
         run: |
@@ -239,6 +240,12 @@ jobs:
         run: |
           docker compose stop shipping-worker
           npm run test:shipping
+
+      - name: Outage suite (kills pokemart-api, then starts it again)
+        if: ${{ !cancelled() }}
+        env:
+          CONTAINER_ENGINE: docker
+        run: npm run test:resilience
 
       - name: Generate Allure trends even when a suite fails
         id: allure

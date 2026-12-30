@@ -1,0 +1,17 @@
+{
+  "scenarioName": "purchase",
+  "requiredScenarioState": "Started",
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/inventory"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "items": []
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

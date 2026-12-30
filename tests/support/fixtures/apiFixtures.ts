@@ -10,7 +10,7 @@ import { ShippingWorker } from '../../../apps/pokemart-api/src/shipping-worker';
 
 type ApiFixtures = {
   realTestState: void;
-  wireMockJournal: void;
+  wireMockState: void;
   bffRequest: APIRequestContext;
   shippingMock: ShippingMockService;
   /** A shipping worker against a reset shipping mock in `success` mode. The mock is reset again afterwards. */
@@ -21,14 +21,13 @@ type ApiFixtures = {
     pageSize: number;
     walletBalance: number;
     purchaseId: () => string;
-    scenarioHeaders: (scenario: string) => Record<string, string>;
   };
 };
 
 export const test = base.extend<ApiFixtures>({
   realTestState: [
     async ({}, use, testInfo) => {
-      if (testInfo.project.name === 'wiremock' || testInfo.project.name === 'real-state-setup') {
+      if (testInfo.project.name === 'switch-mock' || testInfo.project.name === 'real-state-setup') {
         await use();
         return;
       }
@@ -43,11 +42,11 @@ export const test = base.extend<ApiFixtures>({
     },
     { auto: true },
   ],
-  // Every WireMock test starts with an empty request journal, so a test only sees its own calls.
-  wireMockJournal: [
+  // The mock keeps state (wallet before and after a purchase), so every mock test starts from the beginning.
+  wireMockState: [
     async ({ bffRequest }, use, testInfo) => {
-      if (testInfo.project.name === 'wiremock') {
-        const response = await bffRequest.delete('/__admin/requests');
+      if (testInfo.project.name === 'switch-mock') {
+        const response = await bffRequest.post('/__admin/scenarios/reset');
         expect(response.ok()).toBeTruthy();
       }
       await use();
@@ -84,7 +83,7 @@ export const test = base.extend<ApiFixtures>({
     }
   },
   bffRequest: async ({ playwright, request }, use, testInfo) => {
-    const isWireMock = testInfo.project.name === 'wiremock';
+    const isWireMock = testInfo.project.name === 'switch-mock';
     const isInternalApi = testInfo.project.name === 'pokeapi';
     const baseURL = isWireMock
       ? testConfig.wiremockBaseUrl
@@ -114,18 +113,9 @@ export const test = base.extend<ApiFixtures>({
       await context.dispose();
     }
   },
-  testEnvironment: async ({}, use, testInfo) => {
-    const target = testInfo.project.name === 'wiremock' ? 'wiremock' : 'real';
-    const environment = testConfig.environments[target];
-    await use({
-      userId: environment.userId,
-      pokemonId: environment.pokemonId,
-      pageSize: environment.pageSize,
-      walletBalance: environment.walletBalance,
-      purchaseId: () => (target === 'wiremock' ? testConfig.environments.wiremock.purchaseId : newPurchaseId()),
-      scenarioHeaders: (scenario): Record<string, string> =>
-        target === 'wiremock' ? { 'X-WireMock-Scenario': scenario } : {},
-    });
+  testEnvironment: async ({}, use) => {
+    const { userId, pokemonId, pageSize, walletBalance } = testConfig.environments.real;
+    await use({ userId, pokemonId, pageSize, walletBalance, purchaseId: newPurchaseId });
   },
 });
 

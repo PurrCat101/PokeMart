@@ -30,13 +30,6 @@ export const testConfig = {
     jwtSecret: process.env.AUTH_JWT_SECRET ?? 'local-only-insecure-pokemart-jwt-secret-change-before-deploy',
   },
   environments: {
-    wiremock: {
-      userId: process.env.WIREMOCK_USER_ID ?? 'lab-user-001',
-      purchaseId: process.env.WIREMOCK_PURCHASE_ID ?? '00000000-0000-4000-8000-000000000001',
-      pokemonId: Number(process.env.WIREMOCK_POKEMON_ID ?? 1),
-      pageSize: Number(process.env.WIREMOCK_PAGE_SIZE ?? 2),
-      walletBalance: Number(process.env.WIREMOCK_WALLET_BALANCE ?? 10000),
-    },
     real: {
       userId: process.env.REAL_USER_ID ?? process.env.LAB_USER_ID ?? 'lab-user-001',
       pokemonId: Number(process.env.REAL_POKEMON_ID ?? 1),

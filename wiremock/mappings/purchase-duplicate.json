@@ -1,0 +1,23 @@
+{
+  "scenarioName": "purchase",
+  "requiredScenarioState": "Bought",
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/purchases"
+  },
+  "response": {
+    "status": 409,
+    "jsonBody": {
+      "error": {
+        "code": "PURCHASE_DUPLICATE",
+        "message": "Purchase ID has already been processed",
+        "requestId": "wiremock-request",
+        "retryable": false,
+        "details": []
+      }
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

@@ -146,9 +146,9 @@ Do not log: headers other than the ones listed in section 4, or request bodies t
 
 ## 10. Testing relationship
 
-- The **mocked track** (Track A) replaces the BFF with WireMock. The mappings must reproduce sections 3, 4, and 6 of this file, so the mock matches the real BFF's behavior.
+- The **mocked track** (Track A) replaces the BFF with WireMock. The mappings must follow sections 3, 4, and 6 of this file for the routes they mock, so the mock matches the real BFF's behavior.
 - The **real track** (Track B) tests the real BFF with the real PokéMart API. Error mapping (section 6) is tested here, using a controlled upstream failure (for example, stopping the PokéMart API container in a dedicated test, or a fault-injection setting in a test-only build). Do not stop shared services during ordinary tests.
-- The mocked track cannot prove that the BFF maps errors correctly. Report it separately, as `04-testing.md` section 8.3 requires.
+A mocked run cannot prove that the BFF maps errors correctly. Report it separately, as `04-testing.md` section 8.3 requires.
 
 ## 11. Open points for the BFF
 

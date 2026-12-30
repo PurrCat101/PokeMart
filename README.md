@@ -13,7 +13,7 @@
 | [01 System Architecture](specs/images/PokMart-System-Architecture.png) | ระบบปัจจุบัน บริการใน Docker พอร์ต และเครื่องมือ |
 | [02 Target System](specs/images/PokMart-Target-System.png) | แผนพัฒนาตามสเปก 15–20 แยกหน้าร้าน หลังบ้าน และงานตามรอบ |
 | [03 Business Architecture](specs/images/PokMart-Business-Architecture.png) | ขั้นตอนที่เสนอสำหรับการซื้อ ยืนยันรับ เคลม คืนเงิน และประเมินสมาชิก |
-| [04 Testing Architecture](specs/images/PokMart-Testing-Architecture.png) | ชุดทดสอบปัจจุบัน Playwright, WireMock, Toxiproxy และ Allure |
+| [04 Testing Architecture](specs/images/PokMart-Testing-Architecture.png) | ชุดทดสอบปัจจุบัน Playwright, WireMock (สลับ mock/จริง), Toxiproxy และ Allure |
 
 | Service | URL (local) | หน้าที่ |
 |---|---|---|
@@ -27,7 +27,7 @@
 | Notification Service | `http://localhost:4006` | Outbox relay (MySQL → RabbitMQ) และ inbox consumer (RabbitMQ → inbox, provider) โหมด `hardened` เป็นค่าเริ่มต้น ([`specs/13-notifications.md`](specs/13-notifications.md)) |
 | Notification Provider Mock | `http://localhost:4007` | ปลายทางการส่งข้อความจำลอง นับทุก send จริง มี `/__test/*` สำหรับเทสเท่านั้น |
 | RabbitMQ | `localhost:5672` (จัดการ `http://localhost:15672`, guest/guest) | Broker, exchange `pokemart.events`, คิว `notifications.inbox` และ `notifications.dlq` |
-| WireMock | `http://localhost:8080` | จำลอง public API สำหรับ contract tests |
+| WireMock | `http://localhost:8080` | จำลอง public API สำหรับเขียนเทสต์ล่วงหน้า |
 | Scalar | `http://localhost:8081` | เปิดดู OpenAPI ของทุก service |
 | Grafana (ทางเลือก) | `http://localhost:4300` | `make observe`: metric, log และค้น request ID ข้าม BFF → API |
 | MySQL | `localhost:4306` | catalog, wallet, inventory, purchases, shipments |
@@ -85,31 +85,38 @@ flowchart LR
 
 ## เริ่มต้นใช้งาน
 
-**ต้องมี:** Node.js 22, Docker Desktop (มี `docker compose`) และ GNU Make
+**ติดตั้งครั้งเดียว:** [Git](https://git-scm.com/downloads), [Node.js 22](https://nodejs.org/) และ [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
-หมายเหตุ:
-
-- `make up` build image ด้วย `docker build` ก่อน แล้วค่อยเปิด stack (ดู `Makefile`)
-- เรียก `make` จาก **PowerShell** ไม่ใช่ Git Bash: `make` ของ Git Bash ตั้ง `HOME` เป็น `/home/<ชื่อ>` ทำให้ Docker หา plugin `docker compose` ไม่เจอ (`unknown command: docker compose`)
+เปิด Docker Desktop รอจนสถานะเป็น running แล้วรันใน terminal (Windows ใช้ PowerShell) ทีละบรรทัด:
 
 ```text
-# เปิด Docker Desktop ให้ทำงานอยู่ก่อน
-copy .env.example .env      # macOS/Linux: cp .env.example .env  (MYSQL_HOST_PORT=4306 ต้องตรงกับ tests/configs/.env.test)
+git clone https://github.com/PurrCat101/PokeMart.git
+cd PokeMart
 npm ci
-npm run build
-make up
+npx playwright install chromium
+docker compose up -d --build
 ```
 
-`make up` build image แล้วรอจน BFF พร้อม service `liquibase` สร้าง schema และ seed ให้เอง (รันซ้ำได้) ตรวจสถานะ:
+รอบแรกใช้เวลาหลายนาที เพราะต้องดาวน์โหลด image และ browser สำหรับเทส คำสั่งสุดท้าย build image, สร้างฐานข้อมูลพร้อมข้อมูลตัวอย่าง แล้วเปิดทุกบริการ ตรวจว่าพร้อมด้วย:
 
 ```text
-make ps
-curl http://localhost:4001/ready
+docker compose ps
+curl.exe http://localhost:4001/ready      # macOS/Linux ใช้ curl
 ```
 
-> `make up` build image จากซอร์สปัจจุบันและสร้าง container ของ service ที่มาจาก repo นี้ใหม่ จึงรันซ้ำหลังแก้โค้ดได้เลย
+ถ้ายังไม่ได้คำตอบ ให้รอสักครู่แล้วรัน `curl` ซ้ำ เมื่อได้ `{"status":"ready",...}` ก็รันเทสได้เลย เช่น `npm run test:api` หรือ `npm test` ดูขั้นตอนสำหรับ QA ที่ [docs/test-guide.md](docs/test-guide.md#0-เริ่มเร็วสำหรับ-qa)
 
-> ค่าใน `.env.example` ใช้ใน local เท่านั้น ห้ามใช้กับ shared/production หรือ commit `.env`
+ค่าเริ่มต้นใช้งานได้โดยไม่ต้องมีไฟล์ `.env` ถ้าต้องเปลี่ยนพอร์ตหรือรหัสผ่านให้คัดลอก `.env.example` เป็น `.env` แล้วแก้ ค่าในไฟล์นี้ใช้ใน local เท่านั้น ห้าม commit
+
+### คำสั่ง `make` (ทางเลือก)
+
+`make` เป็นคำสั่งย่อ ไม่มีก็ใช้งานได้ครบด้วย `docker compose` และ `npm` ถ้าต้องการใช้:
+
+- macOS/Linux มี `make` ให้อยู่แล้ว หรือติดตั้งได้จาก package manager
+- Windows: ติดตั้ง [MSYS2](https://www.msys2.org/) รัน `pacman -S make` ใน terminal ของ MSYS2 แล้วเพิ่ม `C:\msys64\usr\bin` เข้า `PATH`
+- เรียก `make` จาก **PowerShell** ไม่ใช่ Git Bash เพราะ Git Bash ตั้ง `HOME` เป็น `/home/<ชื่อ>` ทำให้ Docker หา `docker compose` ไม่เจอ (`unknown command: docker compose`)
+
+`make up` ทำแบบเดียวกับ `docker compose up -d --build` แต่สร้าง container ของบริการในโปรเจกต์ใหม่ทุกครั้ง และรอจน BFF พร้อม
 
 ### ลำดับการเริ่มระบบ
 
@@ -118,43 +125,14 @@ curl http://localhost:4001/ready
 | ลำดับ | คำสั่ง | รายละเอียด | การรันซ้ำ |
 |---|---|---|---|
 | 1 | เปิด Docker Desktop | ให้ Docker engine ทำงาน | ไม่จำเป็นหากเปิดอยู่แล้ว |
-| 2 | `npm ci` และ `npm run build` | ติดตั้ง dependency และตรวจว่าโค้ด backend compile ผ่าน | รันใหม่เมื่อ dependency เปลี่ยน |
-| 3 | `make up` | build image, เปิด core stack, รัน Liquibase (schema และ seed), รอจน `/ready` ตอบ `ok` | รันซ้ำได้กับ stack ที่เปิดอยู่ |
+| 2 | `npm ci` และ `npx playwright install chromium` | ติดตั้ง dependency และ browser สำหรับเทสหน้าเว็บ | รันใหม่เมื่อ dependency เปลี่ยน |
+| 3 | `make up` หรือ `docker compose up -d --build` | build image, เปิด core stack, รัน Liquibase (schema และ seed) | รันซ้ำได้กับ stack ที่เปิดอยู่ |
 | 4 | `make observe` | เพิ่ม Grafana, Loki และ Prometheus ที่ `localhost:4300` | ไม่บังคับ ต้องทำก่อน `make test-observability` |
 | 5 | `npm test` หรือ suite ที่ต้องการ | รัน test บน stack ที่เปิดอยู่ | รันซ้ำได้โดยไม่ต้อง down และ up ระหว่างรอบ |
 | 6 | `make down` | ปิดทุกบริการ โดยไม่ลบข้อมูล | ใช้เมื่อเลิกใช้งาน |
 
 - หากต้องการ reset ข้อมูลทั้งหมด ให้ใช้ `make fresh` (ลบ volume) แล้วเริ่มใหม่จากลำดับที่ 3
 - `make test-all` ไม่เทียบเท่ากับ `npm test` เพราะดำเนินการ lint, build image, `make up`, `npm test` และ `make down` ในรอบเดียว การรันซ้ำจึงเป็นการเปิดและปิด stack ทุกรอบ หากต้องการรัน test ซ้ำหลายรอบ ให้ใช้ลำดับที่ 3 แล้วรัน `npm test` ตามลำดับที่ 5
-
-### แยก Compose project สำหรับทดสอบ
-
-บางเคสรีเซ็ตข้อมูลหรือหยุด RabbitMQ และ worker ถ้าไม่ต้องการให้กระทบ stack ที่ใช้อยู่ ให้เปิดอีกชุดด้วยชื่อ project และพอร์ตใหม่ ตัวอย่าง PowerShell:
-
-```powershell
-$env:COMPOSE_PROJECT_NAME='pmtest'
-$env:MYSQL_HOST_PORT='14306'; $env:POKEMART_API_HOST_PORT='14000'; $env:BFF_HOST_PORT='14001'
-$env:SHIPPING_MOCK_HOST_PORT='14002'; $env:PAYMENT_MOCK_HOST_PORT='14004'; $env:KYC_API_HOST_PORT='14005'
-$env:NOTIFICATION_SERVICE_HOST_PORT='14006'; $env:NOTIFICATION_PROVIDER_HOST_PORT='14007'
-$env:WIREMOCK_HOST_PORT='18080'; $env:API_REFERENCE_HOST_PORT='18081'; $env:GRAFANA_HOST_PORT='14300'
-$env:RABBITMQ_HOST_PORT='25672'; $env:RABBITMQ_MANAGEMENT_HOST_PORT='25673'
-# เว็บอยู่พอร์ต 14003 จึงต้องอนุญาต origin นี้ที่ BFF
-$env:AUTH_ALLOWED_ORIGINS='http://localhost:14003,http://localhost:14001'
-make up
-
-# ให้ชุดทดสอบและเว็บชี้ไปที่พอร์ตใหม่
-$env:MYSQL_PORT='14306'; $env:BFF_BASE_URL='http://localhost:14001'; $env:POKEMART_API_BASE_URL='http://localhost:14000'
-$env:SHIPPING_MOCK_BASE_URL='http://localhost:14002'; $env:PAYMENT_MOCK_BASE_URL='http://localhost:14004'
-$env:KYC_BASE_URL='http://localhost:14005'; $env:NOTIFICATION_SERVICE_BASE_URL='http://localhost:14006'
-$env:NOTIFICATION_PROVIDER_BASE_URL='http://localhost:14007'; $env:WIREMOCK_BASE_URL='http://localhost:18080'
-$env:RABBITMQ_MANAGEMENT_BASE_URL='http://localhost:25673'; $env:GRAFANA_BASE_URL='http://localhost:14300'
-$env:NEXT_PUBLIC_BFF_URL='http://localhost:14001'; $env:BFF_INTERNAL_URL='http://localhost:14001'
-$env:WEB_BASE_URL='http://localhost:14003'
-npm run build:web
-npx --workspace=@pokemart/web next start -p 14003   # เปิดค้างไว้ใน terminal แยก
-```
-
-รัน shipping ด้วย `make test-shipping` ซึ่งหยุดและเปิด worker ของชุดนั้นให้ เลิกใช้แล้วลบทั้งชุดด้วย `docker compose down -v` ใน terminal ที่ยังตั้ง `COMPOSE_PROJECT_NAME='pmtest'` อยู่
 
 ### เว็บแอป
 
@@ -203,7 +181,9 @@ Login คืน JWT อายุ 15 นาที และ refresh cookie (ด�
 
 | Command | ตรวจสอบอะไร | ต้องมี |
 |---|---|---|
-| `npm run test:mocked` | WireMock contract (ไม่ทดสอบ logic จริงของ BFF) | WireMock |
+| `npm run test:resilience` | ปิด `pokemart-api` แล้วตรวจ 503 และการกลับมา | stack |
+| `npm run test:switch:mock` | ชุดสลับเป้าหมาย รันกับ mock | WireMock |
+| `npm run test:switch:real` | ไฟล์เดียวกัน รันกับ BFF จริง | stack |
 | `npm run test:api` | Public API validation กับ BFF จริง | stack |
 | `npm run test:pokeapi` | Internal API แยกตาม endpoint | stack |
 | `npm run test:purchase-retry` | UI: retry ด้วย `checkoutId` เดิมและ replay (stub ที่ `/api/checkouts`) | stack |
@@ -215,11 +195,10 @@ Login คืน JWT อายุ 15 นาที และ refresh cookie (ด�
 | `npm run test:payment` | Payment, wallet ledger, promotion/coupon (รวมเคสโจมตีคูปองใน `coupon-abuse.spec.ts`), catalog options ของ Back Office, ใบเสร็จและเคลม | stack |
 | `npm run test:ui` (ไฟล์ `ui/back-office.spec.ts`) | Back Office UI เคส BO-001 ถึง BO-006: สิทธิ์ตาม role, multi-select Include/Exclude, date picker | stack, เว็บ |
 | `npm run test:notifications` | ทดสอบระบบแจ้งเตือน (notification lab) ตั้งแต่ข้อความถูกบันทึกในฐานข้อมูล ส่งผ่าน RabbitMQ ไปถึง inbox และ provider พร้อมกรณีผิดพลาดหกกรณี ได้แก่ การส่งซ้ำจาก timeout, consumer หยุดกลางคัน, broker ล่ม, ข้อความเสียที่ประมวลผลไม่ได้, การหมดอายุตาม TTL และการรวมข้อความสถานะเดียวกันให้เหลือรายการล่าสุด รวมถึงกระดิ่งแจ้งเตือนบนหน้าเว็บ | stack; เว็บใช้ `WEB_BASE_URL` หรือ dev server |
-
-คำอธิบายศัพท์ในตารางด้านบน: outbox คือตารางในฐานข้อมูลที่เก็บข้อความที่ต้องส่ง inbox คือรายการแจ้งเตือนที่ผู้ใช้เห็นบนเว็บ provider คือบริการภายนอกที่รับข้อความไปส่งต่อ ส่วน ambiguous timeout หมายถึงกรณีที่ข้อความถึงปลายทางแล้วแต่ผู้ส่งไม่ได้รับคำตอบ จึงส่งซ้ำ poison message คือข้อความที่ประมวลผลไม่ได้ซ้ำแล้วซ้ำอีก TTL คืออายุสูงสุดของข้อความ และ coalescing คือการรวมข้อความที่เกี่ยวกับสิ่งเดียวกันให้เหลือเฉพาะสถานะล่าสุด
-
 | `npm run test:observability` | `/metrics`, ค้น request ID ใน Loki, log ไม่มี token หลุด (ส่วน log ต้อง `make observe` ถ้าไม่เปิดจะถูกข้าม) | stack |
 | `npm test` | ทุก project | stack |
+
+คำอธิบายศัพท์ในตารางด้านบน: outbox คือตารางในฐานข้อมูลที่เก็บข้อความที่ต้องส่ง inbox คือรายการแจ้งเตือนที่ผู้ใช้เห็นบนเว็บ provider คือบริการภายนอกที่รับข้อความไปส่งต่อ ส่วน ambiguous timeout หมายถึงกรณีที่ข้อความถึงปลายทางแล้วแต่ผู้ส่งไม่ได้รับคำตอบ จึงส่งซ้ำ poison message คือข้อความที่ประมวลผลไม่ได้ซ้ำแล้วซ้ำอีก TTL คืออายุสูงสุดของข้อความ และ coalescing คือการรวมข้อความที่เกี่ยวกับสิ่งเดียวกันให้เหลือเฉพาะสถานะล่าสุด
 
 `make test-all` ดำเนินการ lint, build, `make up`, `npm test` และ `make down` ตามลำดับ โดย `make down` ทำงานเสมอแม้ test fail เปิดรายงาน Playwright ล่าสุดด้วย `make report` หรือ `npm run test:report`
 
@@ -232,8 +211,8 @@ make allure report
 
 ใช้ `make allure generate` เพื่อสร้างไฟล์อย่างเดียว ดู [คู่มือ Allure และ Network](docs/test-guide.md#payment-network-and-allure) สำหรับการรวมผลหลายชุดและดูแนวโน้ม
 
-- WireMock pass ไม่ได้พิสูจน์ว่า BFF หรือฐานข้อมูลจริงถูกต้อง ใช้ดูเฉพาะ contract
-- โครงสร้างไฟล์: `mocked-bff/` (WireMock), `pokemon/` `purchases/` `items/` (BFF), `PokeAPI/<endpoint>/` (internal API), `e2e/`, `shipping/`, `kyc/`, `ui*/` ดู [Playwright structure.md](Playwright%20structure.md)
+- `test:switch:mock` ผ่านแปลว่าเทสต์พร้อมใช้ ยังไม่พิสูจน์ว่า BFF หรือฐานข้อมูลจริงถูกต้อง ต้องรัน `test:switch:real` ด้วย
+- โครงสร้างไฟล์: `switch/` (WireMock และ BFF), `pokemon/` `purchases/` `items/` (BFF), `PokeAPI/<endpoint>/` (internal API), `e2e/`, `shipping/`, `kyc/`, `ui*/` ดู [Playwright structure.md](Playwright%20structure.md)
 - real-system tests เขียนข้อมูลใน MySQL: ก่อนแต่ละเคส fixture จะรีเซ็ต wallet และ listing ของ `REAL_USER_ID`/`REAL_POKEMON_ID` และลบ inventory row ของคู่นั้น ต้องใช้ database/user สำหรับทดสอบเท่านั้น
 
 ### เลือก environment
@@ -257,13 +236,14 @@ $env:TEST_ENV='sit'; npm run test:api  # PowerShell
 | `make db-migrate` / `make db-status` | รัน / ดู Liquibase changeset ที่ค้างอยู่ |
 | `make fresh` | **ลบข้อมูล local ทั้งหมด** แล้วเริ่มใหม่ |
 | `make db-reset` | **ลบฐานข้อมูล** แล้วสร้างใหม่ด้วย Liquibase |
+| `make test-ui` | รันชุดหน้าเว็บ (เปิดเว็บให้เองถ้ายังไม่ได้เปิด) |
 | `make test-shipping` | รันชุด shipping โดยหยุด `shipping-worker` ระหว่างรัน แล้วเปิดคืนแม้เทสไม่ผ่าน |
 | `make test-notifications` | รันชุด notification lab ในโหมด `hardened` (ควรเขียวทั้งหมด) |
 | `make notifications-reset` | ล้าง inbox และ delivery attempts ของทุก user (badge บนกระดิ่งสะสมจากการซื้อและการรัน test) |
 | `make test-notifications-naive` | รันชุดเดียวกันกับ consumer แบบ `naive` ชั่วคราว NOI-002 ถึง NOI-008 **ควรแดง** (นี่คือ lab) แล้วกลับเป็น `hardened` |
 | `make help` | แสดงทุก target |
 
-GitHub Actions (`.github/workflows/ci.yml`) รันทุก PR: typecheck, lint, unit test, ตรวจ formatting ของไฟล์ที่เปลี่ยน, `test:mocked`, ชุดที่ใช้ stack จริง, Observability, session 31 นาที และการสร้าง/อัปเกรดฐานข้อมูล สรุปของแต่ละรอบ Playwright แยกจำนวน failed และ skipped ไว้ในหน้า job summary
+GitHub Actions (`.github/workflows/ci.yml`) รันทุก PR: typecheck, lint, unit test, ตรวจ formatting ของไฟล์ที่เปลี่ยน, `test:switch:mock`, ชุดที่ใช้ stack จริง, Observability, session 31 นาที และการสร้าง/อัปเกรดฐานข้อมูล สรุปของแต่ละรอบ Playwright แยกจำนวน failed และ skipped ไว้ในหน้า job summary
 
 `make fresh` และ `make db-reset` ห้ามใช้กับ SIT/shared/production ห้ามใช้ `docker compose down` เปล่าๆ เพราะไม่หยุด service ของ profile `observability` ถ้าเห็น `ssh: handshake failed: EOF` ตอน `make down` ให้รันซ้ำ
 
@@ -319,7 +299,7 @@ DBML สำหรับ dbdiagram.io: [database/schema/pokemart.dbml](database/s
 npm run update-shipment-status -- <purchaseId> <status>
 ```
 
-`status`: 1 = LABEL_CREATED, 2 = IN_TRANSIT, 3 = OUT_FOR_DELIVERY, 4 = DELIVERED, 5 = DELIVERY_FAILED ตัวอย่าง: `npm run update-shipment-status -- <purchaseId> 2`
+`status`: 1 = LABEL_CREATED, 2 = IN_TRANSIT, 3 = OUT_FOR_DELIVERY, 4 = DELIVERED, 5 = DELIVERY_FAILED, 6 = REFUSED ตัวอย่าง: `npm run update-shipment-status -- <purchaseId> 2`
 
 คำสั่งนี้อัปเดตทั้ง shipping-mock (`http://localhost:4002`) และ `delivery_status` ในฐานข้อมูล (ตาราง `shipments` เก็บทั้ง Pokémon และ item order) shipping-mock บังคับลำดับสถานะ ต้องไล่ทีละขั้น (2 → 3 → 4) และ order ต้องผ่านการสร้าง label โดย worker ก่อน (สถานะอย่างน้อย `LABEL_CREATED`) ถึงจะอัปเดตได้ ถ้าเพิ่งรีเซ็ต shipping-mock order เก่าจะหาไม่เจอ
 

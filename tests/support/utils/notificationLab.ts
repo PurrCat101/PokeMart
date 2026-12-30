@@ -97,7 +97,7 @@ export async function purgeQueue(queue: string): Promise<void> {
 
 /** Starts, stops or kills one compose service's container. Found by compose label, so it works with any engine that sets that label. */
 export async function containerAction(
-  service: 'notification-service' | 'rabbitmq',
+  service: 'notification-service' | 'rabbitmq' | 'pokemart-api',
   action: 'start' | 'stop' | 'kill',
 ): Promise<void> {
   const engine = testConfig.containerEngine;

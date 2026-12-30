@@ -16,11 +16,11 @@ Coverage categories: happy paths, required-field and type validation, boundaries
 
 ## 8.1 Functional test strategy: E2E flows and API validation
 
-The functional suite has separate WireMock and real-system cases; no scenario file is shared between targets. `TEST_ENV` selects the environment configuration (`test` by default, or `sit`) while Playwright projects select which test suite to run.
+The switch suite (`tests/testCases/switch/`) is one spec file that runs against both WireMock and the real BFF. All other functional suites run against the real system only. `TEST_ENV` selects the environment configuration (`test` by default, or `sit`) while Playwright projects select which test suite to run.
 
 Test files are organized by purpose:
 
-- `tests/testCases/mocked-bff/`: WireMock-specific request/response contracts and mapping scenarios.
+- `tests/testCases/switch/`: purchase cases `SWITCH-001`–`004`, shared by the `switch-mock` and `switch-real` projects.
 - `tests/testCases/pokemon/` and `tests/testCases/purchases/validation.spec.ts`: real BFF API validation.
 - `tests/testCases/purchases/retry.spec.ts` and `tests/testCases/e2e/`: real-system purchase and E2E flows.
 - `tests/testCases/PokeAPI/<endpoint>/`: internal PokéMart API contract tests, organized by endpoint and run directly against `POKEMART_API_BASE_URL`.
@@ -29,7 +29,7 @@ Test files are organized by purpose:
 
 ### A. API and business scenarios
 
-WireMock and real-system scenarios are separately maintained. WireMock cases verify configured mock responses and mock mapping coverage; real-system cases verify public behavior and, where relevant, database side effects.
+The same switch cases must pass on both targets. A pass on the mock shows the test is ready; only a pass on the real system shows the feature works.
 
 Initial flows:
 
@@ -57,9 +57,9 @@ Coverage includes:
 - Not-found and conflict behavior.
 - Purchase-ID retry and duplicate behavior (see group C below).
 - Side effects where the endpoint changes state; failed operations must not leave unintended changes.
-- Keep WireMock mapping-contract tests separate from real BFF API validation tests.
+- Switch cases must not send mock-only headers or assert fixed balances. Read the value before the action and compare the change.
 
-Tags distinguish `e2e` and `purchase-flow`; Playwright projects distinguish `wiremock`, `api`, `pokeapi`, and `e2e`. Run the direct internal-service suite with `npm run test:pokeapi` or `make test-pokeapi`.
+Tags distinguish `e2e` and `purchase-flow`; Playwright projects distinguish `switch-mock`, `switch-real`, `api`, `pokeapi`, and `e2e`. Run the direct internal-service suite with `npm run test:pokeapi` or `make test-pokeapi`.
 The `e2e` project explicitly excludes `PokeAPI` paths so endpoint-specific internal cases cannot be selected by the broader real-purchase filename patterns.
 
 ### D. Internal PokéMart API suite
@@ -73,7 +73,7 @@ The `pokeapi` project checks `specs/pokemart-openapi.yaml` directly, without goi
 - `health/get` and `ready/get`: process liveness and readiness with initialized MySQL.
 
 State-changing tests use unique purchase UUIDs, snapshot/restore wallet, stock, and inventory, and delete test purchases in cleanup. Only a dedicated test database may be used. Database-failure and unexpected-service-error responses require isolated fault injection and are not claimed as covered.
-The shared setup project runs before `api`, `e2e`, and `pokeapi` projects, including when a single real project is selected. It does not run for WireMock-only tests. Configure `REAL_WALLET_BALANCE`, `REAL_POKEMON_PRICE`, and `REAL_POKEMON_STOCK` as the desired baseline, and point real tests at an isolated test database and user.
+The shared setup project runs before `api`, `e2e`, and `pokeapi` projects, including when a single real project is selected. It also runs before `switch-real`. It does not run for `switch-mock`. Configure `REAL_WALLET_BALANCE`, `REAL_POKEMON_PRICE`, and `REAL_POKEMON_STOCK` as the desired baseline, and point real tests at an isolated test database and user.
 
 ### C. Purchase-ID retry test group
 
@@ -94,7 +94,7 @@ Use separate categories of data:
 
 1. **Reference data:** versioned Pokémon data from a pinned `PokeAPI/api-data` snapshot. Read-only during tests.
 2. **Baseline business data:** deterministic catalog prices and stock, and a known development user and wallet, inserted by SQL seed scripts. Ordinary tests must not mutate these rows.
-3. **Test-owned data:** real-target records use unique purchase UUIDs and are cleaned up. WireMock may use a configured fixed ID matching its static stub data.
+3. **Test-owned data:** real-target records use unique purchase UUIDs and are cleaned up. The mock echoes the purchase ID that the test sends.
 4. **Performance dataset:** a larger, deliberately prepared dataset created by a separate setup command. Do not use ad hoc data generated during the measured load interval.
 
 Requirements:
@@ -106,18 +106,23 @@ Requirements:
 
 ## 9. WireMock strategy
 
-### WireMock as a BFF contract target
+### Write first against the mock, then switch to the real system
 
-Configure mappings for:
-- successful catalog responses and pagination;
-- invalid query parameters;
-- Pokémon not found and not for sale;
-- successful purchase (`201` with `Location`);
-- purchase business-rule errors (insufficient stock, insufficient funds);
-- purchase-ID duplicate (`409 PURCHASE_DUPLICATE`);
-- server errors (`500`/`503`) and malformed responses where relevant.
+1. Agree the API contract (`openapi.yaml`) first.
+2. Write mappings in `wiremock/mappings/` that follow the contract.
+3. Write one spec file and run it with `npm run test:switch:mock` while the backend is not ready.
+4. When the backend is ready, run the same file with `npm run test:switch:real`. Do not edit the test.
 
-Match method, path, query parameters, and body where the scenario requires it. Reset scenarios and request journals between tests for isolation.
+What may differ per target lives in the fixtures and the project `baseURL` only: the mock uses a fake token and resets the WireMock scenario state; the real target logs in and resets the database baseline.
+
+| Case | Checks |
+|---|---|
+| `SWITCH-001` | Catalog detail has the Pokémon, price, and stock |
+| `SWITCH-002` | A purchase lowers the wallet by the total price and adds one to the inventory |
+| `SWITCH-003` | A committed purchase ID sent again returns `409 PURCHASE_DUPLICATE` and charges nothing |
+| `SWITCH-004` | A missing Pokémon returns `404 POKEMON_NOT_FOUND` and charges nothing |
+
+Limits of the mock: it keeps one `purchase` state (before and after the first purchase), so it treats any second purchase as a duplicate and always answers for Pokémon 1 at price 300. Extend the mappings when a new case needs more.
 
 ### External dependencies
 
@@ -125,12 +130,12 @@ The initial application must not depend on live PokéAPI calls during each reque
 
 ## 8.3 Reporting rule
 
-WireMock fixture, public BFF, direct internal PokéMart API, and end-to-end results are reported separately. A passing mocked contract test does not prove that the real BFF, internal service, database, or persistence effects behave the same way. A direct internal API pass does not prove the BFF's upstream error mapping.
+Mock, public BFF, direct internal PokéMart API, and end-to-end results are reported separately. A passing `switch-mock` run does not prove that the real BFF, internal service, database, or persistence effects behave the same way. A direct internal API pass does not prove the BFF's upstream error mapping.
 
 
 ## 9. Shipping integration and resilience suite
 
-Shipping scenarios run against the real BFF and PokéMart API with the Express Shipping Mock as the external provider. They are not WireMock mocked-BFF tests. Assert public API behavior, MySQL shipment state, and provider request journal where appropriate. The required cases, including HTTP 500, 429, timeout, ambiguous timeout/idempotency, batch processing, max attempts, automatic recovery of `FAILED` shipments after an outage (single probe while the provider is down, permanent 4xx not revived), fair delivery-status reconciliation, worker restart, lease recovery, owner scoping, simulated delivery-status transitions, and order-history/detail UI status, are listed in [`10-shipping-integration.md`](10-shipping-integration.md) and [`09-frontend.md`](09-frontend.md).
+Shipping scenarios run against the real BFF and PokéMart API with the Express Shipping Mock as the external provider. They do not use WireMock. Assert public API behavior, MySQL shipment state, and provider request journal where appropriate. The required cases, including HTTP 500, 429, timeout, ambiguous timeout/idempotency, batch processing, max attempts, automatic recovery of `FAILED` shipments after an outage (single probe while the provider is down, permanent 4xx not revived), fair delivery-status reconciliation, worker restart, lease recovery, owner scoping, simulated delivery-status transitions, and order-history/detail UI status, are listed in [`10-shipping-integration.md`](10-shipping-integration.md) and [`09-frontend.md`](09-frontend.md).
 
 Do not assert that purchase creation fails when Shipping is unavailable: in the asynchronous design, the purchase should commit and shipment work should remain durable. Poll shipment status with a bounded timeout instead of fixed sleeps. Use a dedicated test database and reset mock state between tests.
 
